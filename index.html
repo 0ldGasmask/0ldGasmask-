@@ -33,15 +33,17 @@ h1 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:p
 #prah canvas{position:absolute;left:0;top:0;image-rendering:pixelated}
 #prah button{position:absolute;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#fff;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;outline-offset:3px}
 #prah [hidden]{display:none!important}
-#prah .x{top:calc(env(safe-area-inset-top,0px) + 8px);right:8px;width:36px;height:36px;border:2px solid #fff5;background:#0008;font-size:18px}
-#prah .skip{top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;height:36px;padding:0 12px;border:2px solid #fff5;background:#0008;font-size:13px}
-#prah .pad{bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:80px;height:80px;border:3px solid #fff9;border-radius:16px;background:#14101c99;font-size:34px;opacity:.55}
-#prah .l{left:calc(env(safe-area-inset-left,0px) + 14px)}#prah .r{left:calc(env(safe-area-inset-left,0px) + 120px)}
-#prah .fire{right:calc(env(safe-area-inset-right,0px) + 16px);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);width:88px;height:88px;border-radius:50%;border:5px solid #2b0505;background:radial-gradient(circle at 36% 30%,#ff8a70,#e0180c 45%,#7a0500);box-shadow:0 0 0 3px #ffcf2e,0 6px 0 3px #0008;font-size:19px;letter-spacing:2px;text-shadow:0 2px 0 #300;opacity:.6}
+#prah{--pad:min(80px,22vmin);--fire:min(88px,25vmin)}
+#prah .x{top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);width:36px;height:36px;border:2px solid #fff5;background:#0008;font-size:18px}
+#prah .skip{top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 8px);height:36px;padding:0 12px;border:2px solid #fff5;background:#0008;font-size:13px}
+#prah .pad{bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:var(--pad);height:var(--pad);padding:0;border:3px solid #fff9;border-radius:16px;background:#14101c99;font-size:34px;opacity:.55}
+#prah .l{left:calc(env(safe-area-inset-left,0px) + 14px)}#prah .r{left:calc(env(safe-area-inset-left,0px) + var(--pad) + 40px)}
+#prah .fire{right:calc(env(safe-area-inset-right,0px) + 16px);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);width:var(--fire);height:var(--fire);padding:0;border-radius:50%;border:5px solid #2b0505;background:radial-gradient(circle at 36% 30%,#ff8a70,#e0180c 45%,#7a0500);box-shadow:0 0 0 3px #ffcf2e,0 6px 0 3px #0008;font-size:19px;letter-spacing:2px;text-shadow:0 2px 0 #300;opacity:.6}
 #prah .pad.on,#prah .fire.on{opacity:.95;transform:translateY(3px)}
 #prah .copy{width:52px;height:52px;border:3px solid #d8cfb4;background:#1b0d10;border-radius:8px;display:grid;place-items:center;box-shadow:0 0 18px #ff2a1a99;animation:prahpulse 1.2s infinite}
 #prah .copy svg{width:30px;height:30px}
 #prah .home{left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 18px);padding:10px 20px;border:2px solid #d3261c;background:#14080a;white-space:nowrap;font-size:14px}
+@media (min-width:700px) and (min-height:700px){#prah{--pad:104px;--fire:116px}#prah .pad{font-size:42px}#prah .fire{font-size:24px}}
 @keyframes prahpulse{50%{box-shadow:0 0 4px #ff2a1a55}}
 </style></head><body>
 <nav><a href="#work">Work</a><a href="#order">Commissions</a><a href="#contact">Contact</a></nav>
