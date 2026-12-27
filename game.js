@@ -8,7 +8,7 @@ const CFG = {
   music: 'zalyshky-liudstva.mp3',
   duration: 237.7,            // секунды, если длину трека не удалось прочитать
   tries: 3,                   // попыток до блокировки
-  lockMin: 3,                 // минут блокировки
+  lockSec: 10,                // секунд ожидания после трёх попыток
   cross: 1.5,                 // секунд, чтобы пробежать всё поле
   tapGap: .28, holdGap: .42,  // перезарядка: по нажатию / при удержании FIRE
   rocketTime: .7,             // секунд полёта ракеты до верха
@@ -302,16 +302,45 @@ function resetTraffic() {
   people = Array.from({ length: Math.round(W / 45) }, (_, i) => ({ x: hash(i + 50) * W, v: (hash(i + 60) > .5 ? 1 : -1) * (6 + hash(i) * 7), c: ['#4a3f55', '#3d4a52', '#5a3a34', '#2f2b3a'][i % 4], p: hash(i + 7) * 6 }));
 }
 
+/* вырезы и скругления экрана (чёлка, Dynamic Island, полоска «домой») */
+const probe = document.createElement('i');
+probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+dlg.appendChild(probe);
+let safe = null;
+const readSafe = () => { const s = getComputedStyle(probe); return { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0 }; };
+addEventListener('resize', () => { safe = null; });
+addEventListener('orientationchange', () => { safe = null; });
+
+/* сенсор или мышь: на ПК экранные кнопки не нужны */
+const finePointer = window.matchMedia ? matchMedia('(hover: hover) and (pointer: fine)') : { matches: false };
+let touchUI = !finePointer.matches;
+function showPads() { const play = state === 'game' && touchUI; ui.l.hidden = ui.r.hidden = ui.fire.hidden = !play; dlg.style.cursor = state === 'game' && !touchUI ? 'crosshair' : ''; }
+function setTouch(v) {
+  if (touchUI === v) return;
+  touchUI = v; input.left = input.right = input.fireHeld = false; showPads();
+}
+
+/* сколько места снизу оставить под кнопки, чтобы стрелок за ними не прятался */
+function bottomReserve(vw, sc, x0, fw) {
+  if (!touchUI) return 56;
+  const vmin = Math.min(vw, dlg.clientHeight || innerHeight), big = vw >= 700 && vmin >= 700;
+  const pad = big ? 104 : Math.min(80, vmin * .22), fire = big ? 116 : Math.min(88, vmin * .25);
+  const padsRight = safe.l + 14 + pad * 2 + 26, fireLeft = vw - safe.r - 16 - fire;
+  const under = padsRight > x0 * sc + 40 || fireLeft < (x0 + fw) * sc - 40;    // кнопки под игровым полем?
+  return under ? Math.max(pad + 16, fire + 20) + safe.b + 9 * sc : 56;
+}
+
 function resize() {
   const vw = dlg.clientWidth || innerWidth, vh = dlg.clientHeight || innerHeight;
   const sc = Math.max(2, Math.round(Math.min(vw, vh) / (state === 'throne' ? 360 : 200)));
   const w = Math.ceil(vw / sc), h = Math.ceil(vh / sc);
-  if (w === W && h === H && sc === SC && skyCalm) return;
+  if (!safe) safe = readSafe();
+  const fw = Math.min(w, Math.round(h * .85)), gy = h - Math.max(24, Math.ceil(bottomReserve(vw, sc, (w - fw) >> 1, fw) / sc));
+  if (w === W && h === H && sc === SC && gy === GY && skyCalm) return;
   const old = { ...field };
   SC = sc; W = w; H = h; cv.width = W; cv.height = H; cv.style.width = W * SC + 'px'; cv.style.height = H * SC + 'px';
   g.imageSmoothingEnabled = false;
-  GY = H - Math.max(24, Math.ceil(104 / SC)); BASE = GY - 14;
-  const fw = Math.min(W, Math.round(H * .85));
+  GY = gy; BASE = GY - 14;
   field = { x0: (W - fw) >> 1, w: fw, gy: GY };
   const moon = [W * .22, Math.max(30, H * .13), clamp(H * .05, 12, 22)];
   skyCalm = sky(['#05040c', '#0a0a1c', '#12122c', '#1d1a3c', '#2e2248', '#43294b'], moon, '#e9e1c6', '#bdb49c');
@@ -773,8 +802,9 @@ function drawFinale(st, t, dt) {
   // череп отрывается от колен и подносится к зрителю
   if (t >= 5.2) {
     const z = clamp((t - 5.2) / 1.7, 0, 1), ez = z * z * (3 - 2 * z);
-    const big = Math.min(W / 178, H * .46 / 140);
-    const cx = lerp(X(393), W / 2, ez), cy = lerp(Y(768), H * (H > W ? .46 : .4), ez) + (z >= 1 ? Math.round(Math.sin(t * 1.5) * 2) : 0);
+    const low = W > H && H < 260;                              // телефон боком: череп меньше и выше
+    const big = Math.min(W / 178, H * (low ? .4 : .46) / 140);
+    const cx = lerp(X(393), W / 2, ez), cy = lerp(Y(768), H * (H > W ? .46 : low ? .33 : .4), ez) + (z >= 1 ? Math.round(Math.sin(t * 1.5) * 2) : 0);
     g.globalAlpha = .72 * ez; g.fillStyle = '#04020a'; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
     const talking = st.talkUntil > t, drop = talking ? (Math.max(0, Math.sin(t * 17)) * 7 + Math.max(0, Math.sin(t * 29)) * 3) * big : 0;
     g.globalAlpha = .1 * ez + (talking ? .07 : 0); DISC.ell(cx, cy, 108 * big * ez, 96 * big * ez, '#4fae18'); g.globalAlpha = 1;
@@ -782,9 +812,9 @@ function drawFinale(st, t, dt) {
     const ts = Math.max(1, Math.round(big * 2)), mw = textW(CFG.code, ts);
     st.copyAt = { x: Math.min(W - 30 / SC - 2, cx + mw / 2 + 34 / SC), y: cy - 55 * big, ready: t > 8.2 };
     if (st.said) {
-      const cols = Math.min(Math.floor((W - 12) / 6), 32);
+      const cols = Math.min(Math.floor((W - 12) / 6), low ? 52 : 32);
       const lines = wrap((st.copyFail ? 'COPY IT BY HAND: ' + CFG.code + '. ' : '') + CFG.caption, cols);
-      const chars = Math.floor((t - st.saidAt) * 17), y0 = Math.min(H - lines.length * 10 - 62 / SC - 6, cy + 84 * big);
+      const chars = Math.floor((t - st.saidAt) * 17), y0 = Math.min(H - lines.length * 10 - (62 + (safe ? safe.b : 0)) / SC - 6, cy + 84 * big);
       g.globalAlpha = .88; g.fillStyle = '#0a0508'; g.fillRect(W / 2 - cols * 3 - 4, y0 - 5, cols * 6 + 8, lines.length * 10 + 7); g.globalAlpha = 1;
       let used = 0;
       lines.forEach((l, i) => { text(g, l.slice(0, Math.max(0, chars - used)), W / 2 - textW(l, 1) / 2, y0 + i * 10, '#c8f59a', 1); used += l.length + 1; });
@@ -849,9 +879,9 @@ const KEY = 'prah_tries';
 let mem = { used: 0, until: 0 };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || mem; } catch (e) { return mem; } };
 const save = v => { mem = v; try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} };
-function lockLeft() { const s = load(); if (!s.until) return 0; const left = s.until - Date.now(); if (left <= 0) { save({ used: 0, until: 0 }); return 0; } const max = CFG.lockMin * 60000; if (left > max) { save({ used: s.used, until: Date.now() + max }); return max; } return left; }
-function useTry() { const s = load(); s.used = (s.used || 0) + 1; if (s.used >= CFG.tries) s.until = Date.now() + (CFG.duration + CFG.lockMin * 60) * 1000; save(s); }
-function endTry() { const s = load(); if ((s.used || 0) >= CFG.tries) save({ used: s.used, until: Date.now() + CFG.lockMin * 60000 }); }
+function lockLeft() { const s = load(); if (!s.until) return 0; const left = s.until - Date.now(); if (left <= 0) { save({ used: 0, until: 0 }); return 0; } const max = CFG.lockSec * 1000; if (left > max) { save({ used: s.used, until: Date.now() + max }); return max; } return left; }
+function useTry() { const s = load(); s.used = (s.used || 0) + 1; if (s.used >= CFG.tries) s.until = Date.now() + (CFG.duration + CFG.lockSec) * 1000; save(s); }
+function endTry() { const s = load(); if ((s.used || 0) >= CFG.tries) save({ used: s.used, until: Date.now() + CFG.lockSec * 1000 }); }
 const triesLeft = () => Math.max(0, CFG.tries - (load().used || 0));
 
 /* ============ СОСТОЯНИЯ ============ */
@@ -861,8 +891,7 @@ let kickL = 0, moveT = 0, musicStall = 0, lastCT = 0;
 
 function setState(s) {
   state = s; stateT = 0;
-  const play = s === 'game';
-  ui.l.hidden = ui.r.hidden = ui.fire.hidden = !play;
+  showPads();
   ui.copy.hidden = ui.home.hidden = true;
   if (s !== 'intro') ui.skip.hidden = true;
 }
@@ -870,7 +899,7 @@ function setState(s) {
 function open() {
   if (dlg.open) return;
   if (!artImg.src) artImg.src = 'gravehouse.webp';
-  dlg.showModal(); game = null; parts = []; shake = 0; paused = false; scene = {};
+  dlg.showModal(); safe = null; document.documentElement.style.overflow = 'hidden'; game = null; parts = []; shake = 0; paused = false; scene = {};
   skyCalm = null; resize();
   if (lockLeft() > 0) setState('locked');
   else {
@@ -884,7 +913,7 @@ function close() { if (dlg.open) dlg.close(); }
 dlg.addEventListener('close', () => {
   cancelAnimationFrame(raf); stopMusic(); if (window.speechSynthesis) speechSynthesis.cancel();
   if (state === 'game' || state === 'nuke' || state === 'dead') endTry();
-  state = 'off'; game = null; input.left = input.right = input.fireHeld = input.fireDown = false;
+  state = 'off'; game = null; dlg.style.cursor = ''; document.documentElement.style.overflow = ''; input.left = input.right = input.fireHeld = input.fireDown = false;
   [ui.l, ui.r, ui.fire].forEach(b => b.classList.remove('on'));
 });
 
@@ -987,7 +1016,7 @@ function frameGame(dt) {
 }
 const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function drawHud(G, dt) {
-  const left = Math.max(0, Math.ceil(G.D - G.t)), top = 6;
+  const left = Math.max(0, Math.ceil(G.D - G.t)), top = 6 + Math.ceil((safe ? safe.t : 0) / SC);
   const bw = Math.min(W - 80 / SC - 12, 120), bx = (W - bw) >> 1;
   text(g, mmss(left), W / 2, top, '#f4ead0', 2, 'center');
   g.fillStyle = '#000'; g.fillRect(bx - 1, top + 18, bw + 2, 6);
@@ -998,6 +1027,10 @@ function drawHud(G, dt) {
   if (banner.t < 2.6 && (banner.t > .5 || Math.sin(banner.t * 30) > 0)) {
     text(g, banner.s, W / 2, H * .24, '#ff3b22', 3, 'center', '#300');
     if (banner.s === 'STAGE I') text(g, 'DO NOT LET THEM FALL', W / 2, H * .24 + 28, '#f4ead0', 1, 'center');
+  }
+  if (!touchUI && G.t < 8) {                                    // подсказка управления для ПК
+    text(g, 'A / D - MOVE', W / 2, H * .24 + 42, '#f4ead0', 1, 'center');
+    text(g, 'LEFT CLICK - FIRE', W / 2, H * .24 + 52, '#f4ead0', 1, 'center');
   }
   if (field.x0 > 4) { g.globalAlpha = .25; g.fillStyle = '#ff3b22'; for (let y = 0; y < GY; y += 8) { g.fillRect(field.x0, y, 1, 4); g.fillRect(field.x0 + field.w - 1, y, 1, 4); } g.globalAlpha = 1; }
 }
@@ -1019,7 +1052,7 @@ function frameDead() {
   g.globalAlpha = clamp(stateT / .8, 0, 1);
   CFG.msgDead.forEach((s, i) => text(g, s, W / 2 + (hash(Math.floor(stateT * 14) + i) > .9 ? 1 : 0), y + i * sc * 11, '#d3170f', sc, 'center', '#3a0503'));
   const n = triesLeft();
-  if (stateT > 1.2) text(g, n ? 'ATTEMPTS LEFT: ' + n : 'COME BACK IN ' + CFG.lockMin + ' MINUTES', W / 2, y + sc * 30, '#908894', 1, 'center');
+  if (stateT > 1.2) text(g, n ? 'ATTEMPTS LEFT: ' + n : 'COME BACK IN ' + CFG.lockSec + ' SECONDS', W / 2, y + sc * 30, '#908894', 1, 'center');
   g.globalAlpha = 1;
   if (stateT > 4.2) { close(); window.scrollTo({ top: 0 }); }
 }
@@ -1066,10 +1099,26 @@ function hold(btn, prop, onDown) {
 hold(ui.l, 'left'); hold(ui.r, 'right'); hold(ui.fire, 'fireHeld', () => { input.fireDown = true; });
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'fireHeld', ArrowUp: 'fireHeld' };
 addEventListener('keydown', e => {
-  if (!dlg.open || state !== 'game') return; const k = KEYS[e.code]; if (!k) return; e.preventDefault();
+  if (!dlg.open || state !== 'game') return; const k = KEYS[e.code]; if (!k || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); setTouch(false);
   if (k === 'fireHeld' && !e.repeat) input.fireDown = true; input[k] = true;
 });
 addEventListener('keyup', e => { const k = KEYS[e.code]; if (k && dlg.open) { input[k] = false; if (state === 'game') e.preventDefault(); } });
+
+/* ПК: огонь левой кнопкой мыши (по клику и при удержании) */
+dlg.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') setTouch(false); else setTouch(true); }, true);
+let mouseFire = false;
+dlg.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' || e.button !== 0 || state !== 'game' || paused || e.target.closest('button')) return;
+  e.preventDefault(); try { dlg.setPointerCapture(e.pointerId); } catch (x) {}
+  input.fireDown = input.fireHeld = mouseFire = true;
+});
+const mouseUp = e => { if (mouseFire && e.pointerType === 'mouse') input.fireHeld = mouseFire = false; };
+addEventListener('pointerup', mouseUp); addEventListener('pointercancel', mouseUp);
+addEventListener('blur', () => { input.left = input.right = input.fireHeld = mouseFire = false; });
+dlg.addEventListener('contextmenu', e => { if (state === 'game') e.preventDefault(); });
+/* айфон: никакой лупы, выделения и зума щипком поверх игры */
+dlg.addEventListener('touchstart', e => { if (state === 'game' && e.cancelable && (e.target === cv || e.target.closest('.pad,.fire'))) e.preventDefault(); }, { passive: false });
+dlg.addEventListener('gesturestart', e => e.preventDefault());
 
 document.addEventListener('visibilitychange', () => {
   if (!dlg.open) return;
