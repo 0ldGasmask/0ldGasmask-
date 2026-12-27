@@ -68,7 +68,7 @@ function step(G, inp, dt) {
   G.since += dt; G.queued -= dt;
   if (inp.fireDown) G.queued = .16;
   if ((G.queued > 0 && G.since >= CFG.tapGap) || (inp.fireHeld && G.since >= CFG.holdGap)) {
-    G.rockets.push({ x: G.x, y: f.gy - 32, py: f.gy, fresh: true });
+    G.rockets.push({ x: G.x, y: f.gy - 26, py: f.gy, fresh: true });
     G.since = 0; G.queued = 0; ev.push({ e: 'fire' });
   }
 
@@ -587,7 +587,7 @@ function drawHero(x, footY, k, o) {
   const S = (px, py) => [ox + Math.round(cw / 2) + px * k, oy + ch - 3 + py * k];
   return { top: S(hx, hy - 15), throat: S(hx, -74 + bob), mouth: S(hx + 6, hy + 11), muzzle: S(16, -108 + bob), k };
 }
-const HERO_GAME = .448;  // рост в игре ≈ 44 пикселя сцены
+const HERO_GAME = .36;   // рост в игре ≈ 35 пикселей сцены
 /* в игре дуло базуки стоит ровно над точкой G.x */
 function drawGunner(x, footY, t, moving, kick) {
   drawHero(x - 16 * HERO_GAME, footY, HERO_GAME, { t, hell: true, walk: moving ? t * 1.4 : null, kick, hand: [-20, -48] });
@@ -929,7 +929,7 @@ function startGame() {
 }
 
 /* ============ КАДРЫ ============ */
-const T_WALK = 4.5, T_LAUGH = 6.6, T_KNIFE = 11.2, T_FIRE = 14.2;
+const T_WALK = 4.5, T_LAUGH = 6.6, T_KNIFE = 13.4, T_FIRE = 16.4;
 let laughBeat = -1, fired = false;
 function frameIntro(dt) {
   const t = stateT;
@@ -941,7 +941,7 @@ function frameIntro(dt) {
   drawParts(dt);
   if (t < 1.2) { g.globalAlpha = 1 - t / 1.2; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
 }
-const heroK = () => clamp(H * .172 / 98, .544, .84);   // крохотный человечек
+const heroK = () => clamp(H * .138 / 98, .435, .67);   // крохотный человечек
 function drawIntroMan(t) {
   if (t < T_WALK) return;
   const k = heroK(), feet = Math.min(H - 4, GY + 14);
@@ -954,7 +954,7 @@ function drawIntroMan(t) {
   else if (t < T_KNIFE) {                                          // смеётся
     const u = t - T_LAUGH, ha = Math.max(0, Math.sin(u * 13));
     o.bob = -ha * 3; o.headY = -ha * 2; o.headX = Math.sin(u * 4) * 2.5; o.hand = [-22, -52 - ha * 6]; o.knife = -.5 - ha * .5;
-    const beat = Math.floor(u * 4.1); if (beat !== laughBeat && u < 3.8) { laughBeat = beat; sfx('laugh'); }
+    const beat = Math.floor(u * 4.1); if (beat !== laughBeat && u < 5.8) { laughBeat = beat; sfx('laugh'); }
   } else {                                                          // нож к горлу
     const u = t - T_KNIFE, ease = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
     const raise = ease(u / .8), sweep = ease((u - 1.15) / .6), down = ease((u - 2.35) / .6);
@@ -971,15 +971,15 @@ function drawIntroMan(t) {
     g.globalAlpha = .28 * (1 - u); g.fillStyle = '#c00'; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
   }
   if (inU >= 1 && t < T_KNIFE - .2) {                              // окно диалога с бегущей строкой
-    const bw = Math.min(W - 10, 118), bx = Math.round(clamp(m.top[0] - bw / 2, 5, W - bw - 5)), by = Math.round(Math.max(48 / SC + 4, m.top[1] - 37));
+    const bw = Math.min(W - 10, 170), bx = Math.round(clamp(m.top[0] - bw / 2, 5, W - bw - 5)), by = Math.round(Math.max(48 / SC + 4, m.top[1] - 37));
     const P = Pen(g);
     g.fillStyle = '#08060a'; g.fillRect(bx - 2, by - 2, bw + 4, 27); g.fillRect(bx, by - 3, bw, 29);
     g.fillStyle = '#e9e1c6'; g.fillRect(bx, by, bw, 23);
     g.fillStyle = '#7a1418'; g.fillRect(bx + 2, by + 2, bw - 4, 1); g.fillRect(bx + 2, by + 20, bw - 4, 1);
     P.poly([[m.top[0] - 7, by + 25], [m.top[0] + 7, by + 25], [m.top[0] + 1, by + 33]], '#08060a'); P.poly([[m.top[0] - 5, by + 23], [m.top[0] + 5, by + 23], [m.top[0] + 1, by + 30]], '#e9e1c6');
     g.save(); g.beginPath(); g.rect(bx + 3, by + 4, bw - 6, 15); g.clip();
-    const s = '* JE JE JE JE JE * ', step = textW(s, 2) + 2, off = ((t - T_LAUGH) * 55) % step;
-    for (let x2 = bx + 4 - off; x2 < bx + bw; x2 += step) text(g, s, x2, by + 5, '#2a0508', 2, 'left', null);
+    const s = 'WHERE ARE THE AIR DEFENSE MISSILES, PIANIST!?', off = clamp((t - T_LAUGH - .6) * 85, 0, Math.max(0, textW(s, 2) - (bw - 10)));
+    text(g, s, bx + 5 - off, by + 5, '#2a0508', 2, 'left', null);
     g.restore();
   }
 }
@@ -1007,7 +1007,7 @@ function frameGame(dt) {
   moveT = G.x !== before ? moveT + dt : 0;
   kickL = Math.max(0, kickL - dt * 7);
   for (const e of ev) {
-    if (e.e === 'fire') { kickL = 1; sfx('fire'); part({ k: 'smoke', x: G.x + 3, y: GY - 11, vy: 6, vx: 7, life: .8, r: 0 }); }
+    if (e.e === 'fire') { kickL = 1; sfx('fire'); part({ k: 'smoke', x: G.x + 2, y: GY - 9, vy: 6, vx: 7, life: .8, r: 0 }); }
     if (e.e === 'boom') { boom(e.x, e.y, e.big ? 30 : 18, e.big ? 10 : 7); sfx('boom'); shake = Math.max(shake, e.big ? 4 : 2); }
     if (e.e === 'hit') { boom(e.x, e.y + 6, 6, 4); sfx('hit'); }
     if (e.e === 'stage') { banner = { t: 0, s: ['STAGE I', 'STAGE II', 'STAGE III'][e.stage] }; shake = 4; }
