@@ -28,7 +28,12 @@ img{display:block;max-width:100%;width:100%}
 figcaption{margin-top:8px;line-height:1.35}small{display:block;color:var(--muted)}
 dialog{border:0;padding:0;background:none;max-width:96vw;max-height:92vh;cursor:zoom-out}
 dialog img{width:auto;max-height:90vh;margin:auto}dialog::backdrop{background:#000e}
-h1 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+h1 button{font:inherit;color:inherit;display:inline-block;max-width:100%;padding:.1em .34em .18em;cursor:pointer;border:2px solid rgba(185,255,143,.7);border-radius:10px;background:rgba(12,24,8,.22);box-shadow:0 0 12px rgba(111,220,42,.45),inset 0 0 14px rgba(111,220,42,.22);-webkit-tap-highlight-color:transparent;transition:background .2s,transform .1s;animation:titlebtn 2s ease-in-out infinite}
+h1 button:hover,h1 button:focus-visible{background:rgba(111,220,42,.18);border-color:#d6ffc0;outline:none}
+h1 button:active{transform:scale(.96);background:rgba(111,220,42,.28)}
+@keyframes titlebtn{50%{box-shadow:0 0 26px rgba(111,220,42,.85),inset 0 0 22px rgba(111,220,42,.4);border-color:#d6ffc0}}
+@media (prefers-reduced-motion:reduce){h1 button{animation:none}}
+@media (max-width:359px){h1{font-size:2.8rem}}
 #prah{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;overflow:hidden;background:#050406;cursor:default;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #prah canvas{position:absolute;left:0;top:0;image-rendering:pixelated}
 #prah button{position:absolute;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#fff;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;outline-offset:3px}
@@ -117,5 +122,5 @@ function zap(t){
 }
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(zap);
 </script>
-<script src="game.js"></script>
+<script src="game.js?v=5"></script>
 </body></html>

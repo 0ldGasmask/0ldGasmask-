@@ -6,7 +6,7 @@
 /* ============ НАСТРОЙКИ ============ */
 const CFG = {
   music: 'zalyshky-liudstva.mp3',
-  duration: 237.7,            // секунды, если длину трека не удалось прочитать
+  duration: 237.7,            // длина трека в секундах (при замене трека впишите новую)
   tries: 3,                   // попыток до блокировки
   lockSec: 10,                // секунд ожидания после трёх попыток
   cross: 1.5,                 // секунд, чтобы пробежать всё поле
@@ -68,7 +68,7 @@ function step(G, inp, dt) {
   G.since += dt; G.queued -= dt;
   if (inp.fireDown) G.queued = .16;
   if ((G.queued > 0 && G.since >= CFG.tapGap) || (inp.fireHeld && G.since >= CFG.holdGap)) {
-    G.rockets.push({ x: G.x, y: f.gy - 40, py: f.gy, fresh: true });
+    G.rockets.push({ x: G.x, y: f.gy - 32, py: f.gy, fresh: true });
     G.since = 0; G.queued = 0; ev.push({ e: 'fire' });
   }
 
@@ -554,7 +554,9 @@ function drawHero(x, footY, k, o) {
   line(hx - 11, hy - 3, hx - 4, hy - 9, RUB_L); line(hx + 11, hy - 3, hx + 4, hy - 9, RUB_L); line(hx, hy - 12, hx, hy - 7, RUB_L);                        // ремни
   for (const s of [-1, 1]) {
     ell(hx + s * 4.6, hy - 1, 4.4, 4.4, '#0c0a10'); ell(hx + s * 4.6, hy - 1, 3.3, 3.3, s > 0 ? '#7d7a8c' : '#565263');
-    R(hx + s * 4.6 - 1.5, hy - 2, 3, 2.4, '#ff2f18'); R(hx + s * 4.6 - .5, hy - 2, 1, 1, '#ffd9a0'); R(hx + s * 4.6 - 2.5, hy - 3.5, 1.5, 1.5, '#e8e6f0');
+    const ew = Math.max(3, 2 / k), eh = Math.max(2.4, 1.8 / k);                            // красные глаза не меньше 2 пикселей
+    R(hx + s * 4.6 - ew / 2, hy - 1 - eh / 2, ew, eh, '#ff2f18');
+    if (k > .7) { R(hx + s * 4.6 - .5, hy - 2, 1, 1, '#ffd9a0'); R(hx + s * 4.6 - 2.5, hy - 3.5, 1.5, 1.5, '#e8e6f0'); }
   }
   poly([[hx - 5, hy + 3], [hx + 5, hy + 3], [hx + 7, hy + 9], [hx + 3, hy + 13], [hx - 3, hy + 13], [hx - 7, hy + 9]], '#2b2735');
   ell(hx + 2, hy + 10, 4.8, 4.8, '#14111a'); ell(hx + 2, hy + 10, 3.4, 3.4, '#4b4658'); for (let q = -2; q <= 2; q += 2) R(hx - .5, hy + 10 + q, 5, .8, '#9a95aa');
@@ -585,7 +587,7 @@ function drawHero(x, footY, k, o) {
   const S = (px, py) => [ox + Math.round(cw / 2) + px * k, oy + ch - 3 + py * k];
   return { top: S(hx, hy - 15), throat: S(hx, -74 + bob), mouth: S(hx + 6, hy + 11), muzzle: S(16, -108 + bob), k };
 }
-const HERO_GAME = .56;   // рост в игре ≈ 55 пикселей сцены
+const HERO_GAME = .448;  // рост в игре ≈ 44 пикселя сцены
 /* в игре дуло базуки стоит ровно над точкой G.x */
 function drawGunner(x, footY, t, moving, kick) {
   drawHero(x - 16 * HERO_GAME, footY, HERO_GAME, { t, hell: true, walk: moving ? t * 1.4 : null, kick, hand: [-20, -48] });
@@ -887,7 +889,7 @@ const triesLeft = () => Math.max(0, CFG.tries - (load().used || 0));
 /* ============ СОСТОЯНИЯ ============ */
 let state = 'off', stateT = 0, game = null, scene = {}, raf = 0, last = 0, paused = false, banner = { t: 9, s: '' };
 const input = { left: false, right: false, fireHeld: false, fireDown: false };
-let kickL = 0, moveT = 0, musicStall = 0, lastCT = 0;
+let kickL = 0, moveT = 0, musicStall = 0, lastCT = 0, played = 0, seekWait = 0;
 
 function setState(s) {
   state = s; stateT = 0;
@@ -919,9 +921,10 @@ dlg.addEventListener('close', () => {
 
 function startGame() {
   useTry();
-  game = newGame(field, audio && isFinite(audio.duration) && audio.duration > 30 ? audio.duration : CFG.duration);
+  const d = audio ? audio.duration : 0;
+  game = newGame(field, d > CFG.duration * .9 && d < CFG.duration * 1.1 ? d : CFG.duration);
   parts = parts.filter(p => p.k !== 'spark'); banner = { t: 0, s: 'STAGE I' };
-  setState('game'); startMusic(); musicStall = 0; lastCT = 0;
+  setState('game'); startMusic(); musicStall = 0; lastCT = 0; played = 0; seekWait = 0;
   try { localStorage.setItem('prah_seen', '1'); } catch (e) {}
 }
 
@@ -938,7 +941,7 @@ function frameIntro(dt) {
   drawParts(dt);
   if (t < 1.2) { g.globalAlpha = 1 - t / 1.2; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
 }
-const heroK = () => clamp(H * .215 / 98, .68, 1.05);   // крохотный человечек
+const heroK = () => clamp(H * .172 / 98, .544, .84);   // крохотный человечек
 function drawIntroMan(t) {
   if (t < T_WALK) return;
   const k = heroK(), feet = Math.min(H - 4, GY + 14);
@@ -985,19 +988,26 @@ function frameGame(dt) {
   const G = game, t = G.t;
   tickFire(dt);
   if (audio && (audio.error || audio.networkState === 3)) audioBad = true;
-  if (audio && !audioBad && !audio.paused && !audio.ended) {      // таймер идёт по музыке
+  /* Игру ведут свои часы: финал наступает только после реально отыгранного времени.
+     Плееру верим лишь в мелочах — на айфоне он может сообщить чужую позицию или «трек кончился». */
+  if (audio && !audioBad && !audio.paused && !audio.ended) {
     const ct = audio.currentTime;
     if (ct === lastCT) musicStall += dt; else { musicStall = 0; lastCT = ct; }
-    if (ct > 0 && musicStall === 0 && Math.abs(G.t - ct) > .3) G.t = ct;
+    seekWait -= dt;
+    if (ct > 0 && musicStall === 0) {
+      const off = ct - G.t;
+      if (Math.abs(off) > .3 && Math.abs(off) < 3 && ct < played + 3) G.t = ct;       // небольшое расхождение: идём за музыкой
+      else if (Math.abs(off) >= 3 && seekWait <= 0) { seekWait = 3; try { audio.currentTime = G.t; } catch (e) {} }   // музыка убежала — возвращаем её, а не игру
+    }
     if (musicStall > 1.2 && musicStall < 8) dt = 0;              // музыка подгружается — игра ждёт
   }
-  if (audio && audio.ended) G.t = Math.max(G.t, G.D);
+  played += dt;
   const before = G.x;
   const ev = step(G, input, dt); input.fireDown = false;
   moveT = G.x !== before ? moveT + dt : 0;
   kickL = Math.max(0, kickL - dt * 7);
   for (const e of ev) {
-    if (e.e === 'fire') { kickL = 1; sfx('fire'); part({ k: 'smoke', x: G.x + 4, y: GY - 14, vy: 6, vx: 7, life: .8, r: 0 }); }
+    if (e.e === 'fire') { kickL = 1; sfx('fire'); part({ k: 'smoke', x: G.x + 3, y: GY - 11, vy: 6, vx: 7, life: .8, r: 0 }); }
     if (e.e === 'boom') { boom(e.x, e.y, e.big ? 30 : 18, e.big ? 10 : 7); sfx('boom'); shake = Math.max(shake, e.big ? 4 : 2); }
     if (e.e === 'hit') { boom(e.x, e.y + 6, 6, 4); sfx('hit'); }
     if (e.e === 'stage') { banner = { t: 0, s: ['STAGE I', 'STAGE II', 'STAGE III'][e.stage] }; shake = 4; }
