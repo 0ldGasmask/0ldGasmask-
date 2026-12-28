@@ -1617,6 +1617,100 @@ function drawAmbient(G, dt) {
   }
 }
 
+/* ============ ДАЛЬНИЙ НАЛЁТ: только картинка, на игру не влияет ============ */
+const FAR_FALL = 5;                                              // сколько секунд дальняя бомба летит до крыш
+const FAR_KILLS = [.09, .22, .40, .50, .60, .73, .82, .925];     // когда (доля длины уровня) одну сбивают в небе: 2 + 3 + 3
+let raid = null;
+function drawRaid(G, dt) {
+  if (!raid || raid.G !== G) raid = { G, next: 8.5, k: 0, bombs: [], shots: [], p: [] };
+  const R = raid, t = G.t, Q = Pen(g), rnd = (a, b) => a + Math.random() * (b - a);     // свой случай: очередь настоящих бомб не трогаем
+  const roofAt = x => { const i = roofs.findIndex((r, n) => !dmg.gone.has(n) && Math.abs(r.x - x) < r.w / 2); return clamp(i < 0 ? BASE - 34 : roofs[i].y, H * .34, BASE - 24); };
+  const at = (b, time) => { const u = clamp((time - b.t0) / (b.at - b.t0), 0, 1); return [lerp(b.x0, b.x1, u), lerp(-8, b.y1, Math.pow(u, 1.5))]; };
+  const add = o => R.p.push(Object.assign({ t: 0, vx: 0, vy: 0, g: 0 }, o));
+  const groundHit = (x, y, loud) => {
+    add({ k: 'flash', x, y, life: .55, r: 36 }); add({ k: 'ring', x, y: y - 4, life: .5, r: 30 });
+    for (let i = 0; i < 11; i++) add({ k: 'fire', x: x + rnd(-8, 8), y: y - rnd(0, 8), vx: rnd(-9, 9), vy: rnd(-34, -8), life: rnd(.7, 1.3), r: rnd(4, 9) });
+    for (let i = 0; i < 16; i++) add({ k: 'spark', x, y, vx: rnd(-55, 55), vy: rnd(-85, -20), g: 90, life: rnd(.5, 1.1) });
+    for (let i = 0; i < 8; i++) add({ k: 'smoke', x: x + rnd(-6, 6), y: y - i * 5, vx: rnd(1, 5), vy: rnd(-15, -7), life: rnd(2.6, 4.2), r: rnd(3.5, 6.5) });
+    if (loud) sfx('far', { pan: x / W * 2 - 1, vol: .6 });
+  };
+  const airHit = (x, y) => {                                     // сбили: вспышка, ударное кольцо, горящие обломки и облако
+    add({ k: 'flash', x, y, life: .4, r: 34 }); add({ k: 'ring', x, y, life: .55, r: 26 });
+    for (let i = 0; i < 9; i++) add({ k: 'fire', x: x + rnd(-6, 6), y: y + rnd(-5, 5), vx: rnd(-10, 10), vy: rnd(-8, 8), life: rnd(.45, .9), r: rnd(3.5, 8) });
+    for (let i = 0; i < 16; i++) add({ k: 'spark', x, y, vx: rnd(-70, 70), vy: rnd(-70, 40), g: 70, life: rnd(.4, 1) });
+    for (let i = 0; i < 5; i++) add({ k: 'deb', x, y, vx: rnd(-34, 34), vy: rnd(-30, 8), g: 55, life: rnd(1.1, 1.9), acc: 0 });
+    for (let i = 0; i < 5; i++) add({ k: 'smoke', x: x + rnd(-7, 7), y: y + rnd(-5, 5), vx: rnd(2, 6), vy: rnd(-6, -1), life: rnd(1.8, 3), r: rnd(3, 6) });
+    sfx('boom', { pan: x / W * 2 - 1, vol: .45 });
+  };
+  if (dt > 0) {
+    // залп по городу: взрывы раз в 8–9 секунд
+    if (t >= R.next - FAR_FALL) {
+      const n = G.stage ? 3 : 2;
+      if (R.next < G.D - 3 && t < R.next) for (let i = 0; i < n; i++) {
+        const x1 = W * (.06 + .88 * (i + rnd(.15, .85)) / n), land = R.next + i * .35;
+        R.bombs.push({ x0: x1 + rnd(-24, 24), x1, y1: roofAt(x1), t0: land - FAR_FALL * rnd(.88, 1), at: land, lead: !i });
+      }
+      R.next += rnd(8, 9);
+    }
+    // бомбы, которые собьют: запускаются так, чтобы перехват пришёлся на свой момент
+    while (R.k < FAR_KILLS.length && t >= FAR_KILLS[R.k] * G.D - 3.4) {
+      const kill = FAR_KILLS[R.k] * G.D, n = R.k++; if (t > kill - 1.4) continue;
+      const kx = W * (n % 2 ? rnd(.62, .8) : rnd(.2, .38)), ky = H * rnd(.23, .34), y1 = BASE - 20, u = Math.pow((ky + 8) / (y1 + 8), 1 / 1.5), t0 = kill - FAR_FALL * u;
+      const x0 = kx + rnd(-14, 14), x1 = x0 + (kx - x0) / u, gx = clamp(kx + (n % 2 ? -1 : 1) * W * rnd(.26, .42), 8, W - 8);
+      R.bombs.push({ x0, x1, y1, t0, at: t0 + FAR_FALL, kill, kx, ky, gx, gy: roofAt(gx), type: n % 3, acc: 0, fired: false });
+    }
+  }
+  for (let i = R.bombs.length - 1; i >= 0; i--) {
+    const b = R.bombs[i]; if (t < b.t0) continue;
+    if (b.kill !== undefined && t >= b.kill) { R.bombs.splice(i, 1); airHit(b.kx, b.ky); continue; }
+    if (b.kill === undefined && t >= b.at) { R.bombs.splice(i, 1); groundHit(b.x1, b.y1, b.lead); continue; }
+    const [x, y] = at(b, t), [px, py] = at(b, t - .12), l = Math.hypot(x - px, y - py) || 1, dx = (x - px) / l, dy = (y - py) / l, k = b.kill === undefined ? 1 : 1.5;
+    for (let j = 1; j < 9; j++) { g.globalAlpha = .75 - j * .075; g.fillStyle = j < 3 ? '#ffc060' : '#b0a0ae'; g.fillRect(Math.round(x - dx * (5 * k + j * 3)), Math.round(y - dy * (5 * k + j * 3)), 1, 2); }
+    g.globalAlpha = 1;
+    Q.line(x - dx * 5 * k, y - dy * 5 * k, x + dx * k, y + dy * k, '#a9a2b0', 2.6 * k);
+    Q.line(x - dx * 6 * k - dy * 2 * k, y - dy * 6 * k + dx * 2 * k, x - dx * 6 * k + dy * 2 * k, y - dy * 6 * k - dx * 2 * k, '#77707f', 1);
+    g.fillStyle = '#ff5230'; g.fillRect(Math.round(x + dx * 2 * k), Math.round(y + dy * 2 * k), 2, 2);
+    if (b.kill === undefined || dt <= 0) continue;
+    const left = b.kill - t;
+    if (b.type === 0 && left < 1.15) {                           // зенитная ракета с дымным следом
+      if (!b.fired) { b.fired = true; sfx('fire', { pan: b.gx / W * 2 - 1, vol: .35 }); add({ k: 'flash', x: b.gx, y: b.gy, life: .3, r: 14 }); }
+      const bez = u => [lerp(lerp(b.gx, b.gx, u), lerp(b.gx, b.kx, u), u), lerp(lerp(b.gy, b.ky + (b.gy - b.ky) * .1, u), lerp(b.ky + (b.gy - b.ky) * .1, b.ky, u), u)];
+      const u = clamp(1 - left / 1.15, 0, 1), [mx, my] = bez(u * u * .5 + u * .5), [qx, qy] = bez(Math.max(0, u * u * .5 + u * .5 - .06));
+      Q.line(qx, qy, mx, my, '#eae6f0', 2); g.fillStyle = '#ffd060'; g.fillRect(Math.round(qx) - 1, Math.round(qy) - 1, 3, 3);
+      for (b.acc += dt; b.acc > .035; b.acc -= .035) add({ k: 'smoke', x: qx + rnd(-1, 1), y: qy + rnd(-1, 1), vx: rnd(1, 4), vy: rnd(-3, 1), life: rnd(.9, 1.5), r: 1.8, c: '#8d8590' });
+    } else if (b.type === 1 && left < 1.5 && left > .3) {        // две трассирующие очереди с разных крыш
+      for (b.acc += dt; b.acc > .075; b.acc -= .075) for (const gx of [b.gx, clamp(2 * b.kx - b.gx, 8, W - 8)]) {
+        const gy = roofAt(gx), tx = b.kx + rnd(-9, 9), ty = b.ky + rnd(-9, 9), d = Math.hypot(tx - gx, ty - gy) || 1;
+        R.shots.push({ x: gx, y: gy, vx: (tx - gx) / d * 260, vy: (ty - gy) / d * 260, left: d / 260 });
+        if (Math.random() < .5) sfx('gun', { pan: gx / W * 2 - 1, vol: .3 });
+      }
+    } else if (b.type === 2 && left < 1.4) {                     // зенитные разрывы всё ближе к бомбе
+      for (b.acc += dt; b.acc > .2; b.acc -= .2) {
+        const s = 6 + left * 16, fx = x + rnd(-s, s), fy = y + rnd(-s, s);
+        add({ k: 'flash', x: fx, y: fy, life: .2, r: 9 }); add({ k: 'fire', x: fx, y: fy, life: .3, r: 3.5 }); add({ k: 'smoke', x: fx, y: fy, vx: 3, vy: -2, life: 1.6, r: 3.5, c: '#57505c' });
+        sfx('gun', { pan: fx / W * 2 - 1, vol: .4 });
+      }
+    }
+  }
+  for (let i = R.shots.length - 1; i >= 0; i--) {
+    const q = R.shots[i]; q.x += q.vx * dt; q.y += q.vy * dt; q.left -= dt;
+    if (q.left <= 0) { R.shots.splice(i, 1); continue; }
+    Q.line(q.x - q.vx * .045, q.y - q.vy * .045, q.x, q.y, '#ffc040', 1); g.fillStyle = '#fff6c0'; g.fillRect(q.x | 0, q.y | 0, 2, 2);
+  }
+  for (let i = R.p.length - 1; i >= 0; i--) {
+    const p = R.p[i]; p.t += dt; const u = p.t / p.life;
+    if (u >= 1) { R.p.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt;
+    if (p.k === 'smoke') { g.globalAlpha = .6 * (1 - u); DISC.ell(p.x, p.y, p.r * (.7 + u), p.r * (.6 + u * .8), p.c || '#3a2c36'); }
+    else if (p.k === 'fire') { g.globalAlpha = 1 - u * u; DISC.ell(p.x, p.y, p.r * (1 - u * .5), p.r * (1 - u * .5), u < .2 ? '#fff6c8' : u < .45 ? '#ffb526' : u < .75 ? '#e0440e' : '#7a1c10'); }
+    else if (p.k === 'flash') { g.globalCompositeOperation = 'lighter'; g.globalAlpha = .45 * (1 - u); DISC.ell(p.x, p.y, p.r, p.r * .75, '#ff8a20'); DISC.ell(p.x, p.y, p.r * .5, p.r * .4, '#ffd890'); if (u < .3) { g.globalAlpha = 1 - u * 3; DISC.ell(p.x, p.y, p.r * .24, p.r * .2, '#fffbe8'); } g.globalCompositeOperation = 'source-over'; }
+    else if (p.k === 'ring') { g.globalAlpha = 1 - u; const r = p.r * (.25 + .75 * u); g.fillStyle = '#ffe7b0'; for (let a = 0; a < 6.28; a += .2) g.fillRect(p.x + Math.cos(a) * r | 0, p.y + Math.sin(a) * r | 0, 1, 1); }
+    else if (p.k === 'deb') { for (p.acc += dt; p.acc > .06; p.acc -= .06) R.p.unshift({ k: 'smoke', x: p.x, y: p.y, vx: 1, vy: -3, g: 0, t: 0, life: .9, r: 1.3 }), i++; g.fillStyle = '#ffb040'; g.fillRect(p.x - 1 | 0, p.y - 1 | 0, 2, 2); }
+    else { g.globalAlpha = 1 - u * u; g.fillStyle = u < .45 ? '#ffe28a' : '#ff6a1a'; g.fillRect(p.x | 0, p.y | 0, 1, 1); }
+    g.globalAlpha = 1;
+  }
+}
+
 function frameGame(dt) {
   const G = game, t = G.t;
   tickFire(dt);
@@ -1651,6 +1745,7 @@ function frameGame(dt) {
   drawCity(stateT + T_FIRE, 1, dt);
   drawAir(G.t, dt);
   g.globalAlpha = (W > H ? .48 : .36) * clamp(stateT - .6, 0, 1); g.fillStyle = '#07030a'; g.fillRect(-8, -8, W + 16, GY - 2); g.globalAlpha = 1;   // приглушаем фон, чтобы бомбы читались
+  drawRaid(G, dt);                                                 // дальние бомбы: только для вида, поверх затемнения
   drawAmbient(G, dt);                                              // очереди, зарева и дым — позади бомб
   drawStrike(dt);
   drawBombs(G);
