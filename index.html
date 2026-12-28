@@ -44,13 +44,31 @@ h1 button:active{transform:scale(.96);background:rgba(111,220,42,.28)}
 #prah .snd svg{width:22px;height:22px;fill:currentColor;shape-rendering:crispEdges}
 #prah .snd .mute,#prah .snd.off .waves{display:none}
 #prah .snd.off{color:#8d8690}#prah .snd.off .mute{display:inline;fill:#ff3b22}
+#prah .pause{top:calc(env(safe-area-inset-top,0px) + 52px);right:calc(env(safe-area-inset-right,0px) + 8px);width:36px;height:36px;padding:0;border:2px solid #fff5;background:#0008;font-size:14px;letter-spacing:-1px}
+#prah .pausebox{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;background:#050406f7;overflow:auto}
+#prah .pausebox p{margin:0;color:#e9e1c6;font:700 14px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px}
+#prah .pausebox button{position:static;flex:none;min-height:46px;border:2px solid #fff6;background:#0a0710;font-size:15px;letter-spacing:2px}
+#prah .pausebox>button{width:min(78vw,280px)}
+#prah .pausebox button:hover,#prah .pausebox button:focus-visible{border-color:#8bd13f;color:#e8ffd0}
+#prah .pvrow{display:flex;align-items:center;gap:10px}#prah .pvrow button{width:46px;font-size:22px}
+#prah .pvol{font:700 16px ui-monospace,Menlo,Consolas,monospace;color:#8bd13f;letter-spacing:1px}
+#prah .home{left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 18px);min-height:46px;padding:0 22px;white-space:nowrap;border:2px solid #e9e1c6;background:#0a0710d9;font-size:15px;letter-spacing:2px}
 #prah .skip{top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 52px);height:36px;padding:0 12px;border:2px solid #fff5;background:#0008;font-size:13px}
 #prah .pad{bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:var(--pad);height:var(--pad);padding:0;border:3px solid #fff9;border-radius:16px;background:#14101c99;font-size:34px;opacity:.55}
 #prah .l{left:calc(env(safe-area-inset-left,0px) + 14px)}#prah .r{left:calc(env(safe-area-inset-left,0px) + var(--pad) + 40px)}
+#prah .ll{left:calc(env(safe-area-inset-left,0px) + 14px)}#prah .lr{right:calc(env(safe-area-inset-right,0px) + 14px)}
 #prah .fire{right:calc(env(safe-area-inset-right,0px) + 16px);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);width:var(--fire);height:var(--fire);padding:0;border-radius:50%;border:5px solid #2b0505;background:radial-gradient(circle at 36% 30%,#ff8a70,#e0180c 45%,#7a0500);box-shadow:0 0 0 3px #ffcf2e,0 6px 0 3px #0008;font-size:19px;letter-spacing:2px;text-shadow:0 2px 0 #300;opacity:.6}
 #prah .pad.on,#prah .fire.on{opacity:.95;transform:translateY(3px)}
 #prah .ans{background:transparent;border:0;padding:0}
 #prah .ans:hover,#prah .ans:focus-visible{outline:3px solid #c8f59a}
+#prah .lang{position:absolute;left:50%;top:30%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:stretch;gap:12px;width:min(78vw,280px)}
+#prah .lang p{margin:0;text-align:center;color:#e9e1c6;font:700 13px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;text-shadow:0 2px 0 #000}
+#prah .lang button{position:static;height:52px;border:2px solid #fff6;background:#0a0710d9;font-size:17px;letter-spacing:3px}
+#prah .lang button.sel,#prah .lang button:hover{border-color:#8bd13f;color:#e8ffd0;box-shadow:0 0 14px #4fae1866}
+#prah .prize{position:absolute;display:flex;flex-direction:column;gap:8px}
+#prah .prize button,#prah .prize a{position:static;box-sizing:border-box;min-height:44px;display:flex;align-items:center;justify-content:center;padding:6px 8px;text-align:center;border:2px solid #8bd13f;background:#0a0710ee;color:#e8ffd0;font:700 13px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;text-decoration:none;cursor:pointer}
+#prah .prize a{border-color:#c24c62;color:#ffd9d0}
+#prah:lang(uk) .fire{letter-spacing:0;font-size:min(16px,4.6vmin)}
 #prah.burning{background:transparent}#prah.burning::backdrop{background:transparent}
 @media (min-width:700px) and (min-height:700px){#prah{--pad:104px;--fire:116px}#prah .pad{font-size:42px}#prah .fire{font-size:24px}}
 </style></head><body>
@@ -78,16 +96,23 @@ h1 button:active{transform:scale(.96);background:rgba(111,220,42,.28)}
 <figure><button aria-label="Enlarge: Decades of Disillusionment, Ningen-girai"><img src="24.webp" alt="Decades of Disillusionment, Ningen-girai" loading="lazy"></button><figcaption>Decades of Disillusionment, Ningen-girai<small>Album cover</small></figcaption></figure>
 </div></section>
 <section id="order"><h2>How a commission works</h2><ol><li>Send me your music, lyrics and ideas.</li><li>I draw a sketch and we discuss it.</li><li>I finish the artwork and deliver files for print and streaming.</li></ol></section>
-<section id="contact"><h2>Contact</h2><p>Email: <a href="mailto:vadymafanaskin@gmail.com">vadymafanaskin@gmail.com</a><br>Instagram: <a href="https://instagram.com/0ld.gasmask">@0ld.gasmask</a>, <a href="https://instagram.com/graveh0use">@graveh0use</a></p></section>
+<section id="contact"><h2>Contact</h2><p>Email: <a href="mailto:vadymafanaskin@gmail.com">vadymafanaskin@gmail.com</a><br>Instagram: <a href="https://instagram.com/0ld.gasmask">@0ld.gasmask</a>, <a href="https://instagram.com/graveh0use">@graveh0use</a></p><p><small>Ukrainian voice-over: <a href="https://github.com/RHVoice/RHVoice">RHVoice</a> (Volodymyr, Marianna), CC BY-ND 4.0</small></p></section>
 <dialog><img alt=""></dialog>
 <dialog id="prah" aria-label="Prah to all">
 <canvas></canvas>
 <button type="button" class="x" aria-label="Close">✕</button>
 <button type="button" class="snd" aria-label="Turn sound off" aria-pressed="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 6h3v4H1zM4 5h1v6H4zM5 4h1v8H5zM6 3h1v10H6zM7 2h1v12H7z"/><path class="waves" d="M9 6h1v4H9zM11 4h1v1h-1zM12 5h1v6h-1zM11 11h1v1h-1z"/><path class="mute" d="M9 5h2v1H9zM10 6h2v1h-2zM11 7h2v2h-2zM12 9h2v1h-2zM13 10h2v1h-2zM13 5h2v1h-2zM12 6h2v1h-2zM10 9h2v1h-2zM9 10h2v1H9z"/></svg></button>
+<button type="button" class="pause" aria-label="Pause" hidden>❚❚</button>
 <button type="button" class="skip" hidden>SKIP ▸▸</button>
 <button type="button" class="pad l" aria-label="Move left" hidden>◀</button>
 <button type="button" class="pad r" aria-label="Move right" hidden>▶</button>
 <button type="button" class="fire" hidden>FIRE</button>
+<button type="button" class="pad ll" aria-label="Lane left" hidden>◀</button>
+<button type="button" class="pad lr" aria-label="Lane right" hidden>▶</button>
+<div class="lang" role="group" aria-label="Language" hidden><p>LANGUAGE / МОВА</p><button type="button" data-l="uk" lang="uk">УКРАЇНСЬКА</button><button type="button" data-l="en" lang="en">ENGLISH</button></div>
+<div class="prize" hidden><button type="button" class="copy">COPY LINK</button><a class="go" href="https://instagram.com/0ld.gasmask" target="_blank" rel="noopener noreferrer" hidden>OPEN 0LD.GASMASK ▸</a></div>
+<button type="button" class="home" hidden></button>
+<div class="pausebox" role="group" aria-label="Pause menu" hidden><p class="ptitle"></p><button type="button" class="presume"></button><p class="pvlabel"></p><div class="pvrow"><button type="button" class="pminus" aria-label="Quieter">−</button><span class="pvol"></span><button type="button" class="pplus" aria-label="Louder">+</button></div><button type="button" class="pback" hidden></button><button type="button" class="pmenu"></button></div>
 <button type="button" class="ans yes" aria-label="Yes" hidden></button>
 <button type="button" class="ans no" aria-label="No" hidden></button>
 </dialog>
@@ -126,5 +151,5 @@ function zap(t){
 }
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(zap);
 </script>
-<script src="game.js?v=9"></script>
+<script src="game.js?v=21"></script>
 </body></html>
