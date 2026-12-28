@@ -19,9 +19,10 @@ const CFG = {
     { fall: [3.3, 2.85], gap: [.84, .69],  sway: .28, heavy: .12, twin: .07 }
   ],
   msgDead: ['YOU ARE DEAD.', "IT'S ALL OVER."],
-  code: 'DEAD666',
-  speech: 'Send what you copied to grave house in a direct message. The link to the account is on the main page.',
-  caption: 'SEND WHAT YOU COPIED TO GRAVEH0USE IN A DIRECT MESSAGE. THE LINK TO THE ACCOUNT IS ON THE MAIN PAGE.'
+  question: 'DO YOU WANT TO CONTINUE THE GAME?',   // череп спрашивает
+  farewell: 'EVERYTHING COMES TO AN END.',          // ответ на NO
+  askSpeech: 'Do you want to continue the game?',
+  noSpeech: 'Ha, ha, ha, ha, ha! Everything comes to an end.'
 };
 
 /* ============ ЛОГИКА ИГРЫ (без графики) ============ */
@@ -105,7 +106,7 @@ const dlg = document.getElementById('prah');
 const opener = document.querySelector('h1 button');
 const cv = dlg.querySelector('canvas'), g = cv.getContext('2d');
 const $ = s => dlg.querySelector(s);
-const ui = { x: $('.x'), skip: $('.skip'), l: $('.l'), r: $('.r'), fire: $('.fire'), copy: $('.copy'), home: $('.home') };
+const ui = { x: $('.x'), skip: $('.skip'), l: $('.l'), r: $('.r'), fire: $('.fire'), yes: $('.yes'), no: $('.no') };
 
 /* ============ ПИКСЕЛЬНЫЕ ПРИМИТИВЫ ============ */
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
@@ -739,7 +740,7 @@ function skullSprites(sc) {
   return skullSpr;
 }
 /* череп с руками; центр (393,768) попадает в (cx,cy), zoom — доля от готового размера sc */
-function drawSkull(cx, cy, sc, zoom, drop, t, mark) {
+function drawSkull(cx, cy, sc, zoom, drop, t, gx = 0, gy = 0) {
   const sp = skullSprites(sc); if (!sp) return;
   const k = sc * zoom, X = v => cx + (v - 393) * k, Y = v => cy + (v - 768) * k;
   const w = Math.round(sp.upper.width * zoom), h = Math.round(sp.upper.height * zoom), x = Math.round(X(298)), y = Math.round(Y(694));
@@ -747,13 +748,12 @@ function drawSkull(cx, cy, sc, zoom, drop, t, mark) {
   g.drawImage(sp.upper, x, y, w, h);
   g.drawImage(sp.jaw, x, y + Math.round(drop), w, h);
   const fl = 1 + Math.sin(t * 9) * .15 + (drop > 1 ? .4 : 0);
-  for (const [ex, ey] of [[371, 735], [411, 736]]) {
-    g.globalAlpha = .3; DISC.ell(X(ex), Y(ey), 10 * k * fl, 9 * k * fl, '#4fae18'); g.globalAlpha = 1;
-    DISC.ell(X(ex), Y(ey), Math.max(1, 3 * k * fl), Math.max(1, 3 * k * fl), '#8bd13f'); g.fillStyle = '#f2ffd8'; g.fillRect(X(ex) - 1 | 0, Y(ey) - 1 | 0, 2, 2);
-  }
-  if (mark > 0) {                                               // DEAD666 выжигается на лбу
-    const ts = Math.max(1, Math.round(k * 2)), mw = textW(CFG.code, ts), mx = Math.round(cx - mw / 2), my = Math.round(Y(713) - 3.5 * ts);
-    text(g, CFG.code.slice(0, mark), mx, my, hash(Math.floor(t * 12)) > .9 ? '#ff8a5a' : '#ff2414', ts, 'left', '#3a0503');
+  const look = Math.min(1, Math.hypot(gx, gy));
+  for (const [ex0, ey0] of [[371, 735], [411, 736]]) {
+    if (look > .02) DISC.ell(X(ex0), Y(ey0), 12 * k, 11 * k, '#07040a');          // пустая глазница, по которой ходит огонёк
+    const ex = ex0 + gx * 8, ey = ey0 + gy * 6;
+    g.globalAlpha = .3; DISC.ell(X(ex), Y(ey), (10 - look * 4) * k * fl, (9 - look * 4) * k * fl, '#4fae18'); g.globalAlpha = 1;
+    DISC.ell(X(ex), Y(ey), Math.max(1, (3 + look) * k * fl), Math.max(1, (3 + look) * k * fl), '#8bd13f'); g.fillStyle = '#f2ffd8'; g.fillRect(X(ex) - 1 | 0, Y(ey) - 1 | 0, 2, 2);
   }
 }
 function drawFinale(st, t, dt) {
@@ -801,26 +801,52 @@ function drawFinale(st, t, dt) {
   }
   // выживший с базукой стоит у подножия трона
   if (rise >= 1 && t < 5.2) drawHero(Math.min(W - 24, X(690)), Math.min(H - 3, Y(1245)), HERO_GAME, { t, hell: true, hand: [-20, -48] });
-  // череп отрывается от колен и подносится к зрителю
+  // череп отрывается от колен, подносится к зрителю и спрашивает
+  st.yn = null;
   if (t >= 5.2) {
     const z = clamp((t - 5.2) / 1.7, 0, 1), ez = z * z * (3 - 2 * z);
-    const low = W > H && H < 260;                              // телефон боком: череп меньше и выше
+    const wide = W > H, low = wide && H < 260;                             // телефон боком: череп меньше и выше
     const big = Math.min(W / 178, H * (low ? .4 : .46) / 140);
-    const cx = lerp(X(393), W / 2, ez), cy = lerp(Y(768), H * (H > W ? .46 : low ? .33 : .4), ez) + (z >= 1 ? Math.round(Math.sin(t * 1.5) * 2) : 0);
+    const ans = st.answer, since = ans ? t - st.at : 0, laugh = ans === 'no' && since < 4.2;
+    const dir = ans === 'yes' ? -1 : ans === 'no' ? 1 : 0;
+    st.gaze = (st.gaze || 0) + (dir - (st.gaze || 0)) * Math.min(1, dt * 5);
+    const cx = lerp(X(393), W / 2 + st.gaze * 6 * big, ez);
+    const cy = lerp(Y(768), H * (!wide ? .44 : low ? .36 : .4), ez) + (z >= 1 ? Math.round(Math.sin(t * 1.5) * 2) : 0) - (laugh && since < 2 ? Math.round(Math.abs(Math.sin(since * 14)) * 4) : 0);
     g.globalAlpha = .72 * ez; g.fillStyle = '#04020a'; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
-    const talking = st.talkUntil > t, drop = talking ? (Math.max(0, Math.sin(t * 17)) * 7 + Math.max(0, Math.sin(t * 29)) * 3) * big : 0;
+    const talking = laugh || st.talkUntil > t, drop = talking ? (Math.max(0, Math.sin(t * 17)) * 7 + Math.max(0, Math.sin(t * 29)) * 3) * big * (laugh && since < 2 ? 1.6 : 1) : 0;
     g.globalAlpha = .1 * ez + (talking ? .07 : 0); DISC.ell(cx, cy, 108 * big * ez, 96 * big * ez, '#4fae18'); g.globalAlpha = 1;
-    drawSkull(cx, cy, big, lerp(s / big, 1, ez), drop, t, Math.floor(clamp((t - 7.1) / .14, 0, CFG.code.length)));
-    const ts = Math.max(1, Math.round(big * 2)), mw = textW(CFG.code, ts);
-    st.copyAt = { x: Math.min(W - 30 / SC - 2, cx + mw / 2 + 34 / SC), y: cy - 55 * big, ready: t > 8.2 };
-    if (st.said) {
-      const cols = Math.min(Math.floor((W - 12) / 6), low ? 52 : 32);
-      const lines = wrap((st.copyFail ? 'COPY IT BY HAND: ' + CFG.code + '. ' : '') + CFG.caption, cols);
-      const chars = Math.floor((t - st.saidAt) * 17), y0 = Math.min(H - lines.length * 10 - (62 + (safe ? safe.b : 0)) / SC - 6, cy + 84 * big);
-      g.globalAlpha = .88; g.fillStyle = '#0a0508'; g.fillRect(W / 2 - cols * 3 - 4, y0 - 5, cols * 6 + 8, lines.length * 10 + 7); g.globalAlpha = 1;
-      let used = 0;
-      lines.forEach((l, i) => { text(g, l.slice(0, Math.max(0, chars - used)), W / 2 - textW(l, 1) / 2, y0 + i * 10, '#c8f59a', 1); used += l.length + 1; });
+    drawSkull(cx, cy, big, lerp(s / big, 1, ez), drop, t, st.gaze, wide ? 0 : Math.abs(st.gaze));
+
+    // где стоят YES (слева) и NO (справа)
+    const sl = (safe ? safe.l : 0) / SC, sr = (safe ? safe.r : 0) / SC, sb = (safe ? safe.b : 0) / SC;
+    const ws = clamp(Math.round(Math.min(W, H) / 62), 2, 4), bw = Math.max(textW('YES', ws) + 14, Math.ceil(64 / SC)), bh = Math.max(7 * ws + 12, Math.ceil(52 / SC));
+    let yx, nx, by;
+    if (wide) { yx = Math.max(sl + bw / 2 + 4, Math.min(W * .18, W / 2 - 92 * big - bw / 2 - 6)); nx = Math.min(W - sr - bw / 2 - 4, Math.max(W * .82, W / 2 + 92 * big + bw / 2 + 6)); by = H * .48; }
+    else { yx = W * .23; nx = W * .77; by = Math.min(H * .82, H - bh / 2 - sb - 10); }
+
+    // вопрос (или прощальные слова) печатается по буквам
+    const msg = ans === 'no' ? CFG.farewell : CFG.question, from = ans === 'no' ? st.at + 1.3 : 7.2;
+    if (t >= from && ans !== 'yes') {
+      const lines = wrap(msg, Math.min(Math.floor((W - 12) / 6), low ? 52 : 26)), cw = Math.max(...lines.map(l => textW(l, 1)));
+      const y0 = Math.round(wide ? H - lines.length * 11 - 6 - sb : Math.min(cy + 88 * big, by - bh / 2 - lines.length * 11 - 8));
+      g.globalAlpha = .88; g.fillStyle = '#0a0508'; g.fillRect(W / 2 - cw / 2 - 5, y0 - 5, cw + 10, lines.length * 11 + 7); g.globalAlpha = 1;
+      let chars = Math.floor((t - from) * 18);
+      lines.forEach((l, i) => { text(g, l.slice(0, Math.max(0, chars)), W / 2 - textW(l, 1) / 2, y0 + i * 11, '#c8f59a', 1); chars -= l.length + 1; });
     }
+    // YES / NO набираются печатными буквами
+    const typed = Math.floor((t - 9.3) / .16);
+    if (typed > 0) {
+      const word = (label, x, n, mine) => {
+        const on = !ans || ans === mine, x0 = Math.round(x - bw / 2), y0 = Math.round(by - bh / 2);
+        g.globalAlpha = on ? 1 : .2;
+        g.fillStyle = '#0a0508'; g.fillRect(x0, y0, bw, bh);
+        g.fillStyle = ans === mine ? '#c8f59a' : '#d8cfb4'; g.fillRect(x0, y0, bw, 1); g.fillRect(x0, y0 + bh - 1, bw, 1); g.fillRect(x0, y0, 1, bh); g.fillRect(x0 + bw - 1, y0, 1, bh);
+        text(g, label.slice(0, Math.max(0, n)), Math.round(x - textW(label, ws) / 2), Math.round(by - 3.5 * ws), ans === mine ? '#c8f59a' : '#f4ead0', ws, 'left', '#3a0503');
+        g.globalAlpha = 1;
+      };
+      word('YES', yx, typed, 'yes'); if (typed > 3) word('NO', nx, typed - 3, 'no');
+    }
+    st.yn = { yes: [yx, by, bw, bh], no: [nx, by, bw, bh], ready: typed >= 5 };
   }
   if (t < .8) { g.globalAlpha = 1 - t / .8; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
 }
@@ -828,7 +854,7 @@ function drawFinale(st, t, dt) {
 function drawSealed(t, left) {
   g.drawImage(skyHell, 0, 0); g.globalAlpha = .7; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
   g.globalAlpha = .5; DISC.ell(W / 2, H * .34, W * .3, W * .3, '#5a0d12'); g.globalAlpha = 1;
-  drawSkull(W / 2, H * .34, Math.min(W * .8 / 182, H * .36 / 140), 1, 0, t, 0);
+  drawSkull(W / 2, H * .34, Math.min(W * .8 / 182, H * .36 / 140), 1, 0, t);
   text(g, 'THE GRAVE IS SEALED', W / 2, H * .57, '#d3261c', 1, 'center');
   text(g, mmss(Math.ceil(left / 1000)), W / 2, H * .57 + 16, '#f4ead0', 3, 'center');
 }
@@ -863,15 +889,15 @@ function sfx(kind) {
   v.gain.setValueAtTime(P[3], now); v.gain.exponentialRampToValueAtTime(.001, now + P[2]);
   src.connect(f); f.connect(v); v.connect(actx.destination); src.start(now, Math.random()); src.stop(now + P[2]);
 }
-function speak() {
+function speak(line) {
   try {
     const s = window.speechSynthesis; if (!s) return false;
     s.cancel();
-    const u = new SpeechSynthesisUtterance(CFG.speech);
+    const u = new SpeechSynthesisUtterance(line);
     u.lang = 'en-US'; u.pitch = .1; u.rate = .82; u.volume = 1;
     const v = s.getVoices().find(v => /^en/i.test(v.lang) && /daniel|george|david|male|fred|alex/i.test(v.name) && !/female/i.test(v.name));
     if (v) u.voice = v;
-    u.onend = () => { if (state === 'throne' && scene.said) scene.talkUntil = stateT; };
+    u.onend = () => { if (state === 'throne') scene.talkUntil = stateT; };
     s.speak(u); return true;
   } catch (e) { return false; }
 }
@@ -894,13 +920,14 @@ let kickL = 0, moveT = 0, musicStall = 0, lastCT = 0, played = 0, seekWait = 0;
 function setState(s) {
   state = s; stateT = 0;
   showPads();
-  ui.copy.hidden = ui.home.hidden = true;
+  ui.yes.hidden = ui.no.hidden = true;
   if (s !== 'intro') ui.skip.hidden = true;
 }
 
 function open() {
   if (dlg.open) return;
   if (!artImg.src) artImg.src = 'gravehouse.webp';
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}   // айфон разрешает голос только после касания
   dlg.showModal(); safe = null; document.documentElement.style.overflow = 'hidden'; game = null; parts = []; shake = 0; paused = false; scene = {};
   skyCalm = null; resize();
   if (lockLeft() > 0) setState('locked');
@@ -915,7 +942,7 @@ function close() { if (dlg.open) dlg.close(); }
 dlg.addEventListener('close', () => {
   cancelAnimationFrame(raf); stopMusic(); if (window.speechSynthesis) speechSynthesis.cancel();
   if (state === 'game' || state === 'nuke' || state === 'dead') endTry();
-  state = 'off'; game = null; dlg.style.cursor = ''; document.documentElement.style.overflow = ''; input.left = input.right = input.fireHeld = input.fireDown = false;
+  state = 'off'; game = null; dlg.style.cursor = ''; dlg.classList.remove('burning'); ui.x.hidden = false; document.documentElement.style.overflow = ''; input.left = input.right = input.fireHeld = input.fireDown = false;
   [ui.l, ui.r, ui.fire].forEach(b => b.classList.remove('on'));
 });
 
@@ -1073,13 +1100,46 @@ function frameLocked() {
 }
 function frameThrone(dt) {
   drawFinale(scene, stateT, dt);
-  const c = scene.copyAt;
-  if (c && c.ready) {
-    if (ui.copy.hidden) ui.copy.hidden = false;
-    ui.copy.style.left = Math.round(c.x * SC - 26) + 'px'; ui.copy.style.top = Math.round(c.y * SC - 26) + 'px';
+  if (stateT >= 7.2 && !scene.asked && !scene.answer) { scene.asked = true; scene.talkUntil = stateT + 2.6; speak(CFG.askSpeech); }
+  const q = scene.yn, show = q && q.ready && !scene.answer;
+  for (const k of ['yes', 'no']) {
+    const b = ui[k]; if (b.hidden === !!show) b.hidden = !show;
+    if (show) { const [x, y, w, h] = q[k]; Object.assign(b.style, { left: (x - w / 2) * SC + 'px', top: (y - h / 2) * SC + 'px', width: w * SC + 'px', height: h * SC + 'px' }); }
   }
-  if (scene.said && stateT - scene.saidAt > 4) ui.home.hidden = false;
+  if (!scene.answer) return;
+  const t = stateT - scene.at;
+  if (scene.answer === 'yes') {                                  // взгляд на YES, экран плавно гаснет
+    g.globalAlpha = clamp((t - 1.1) / 2, 0, 1); g.fillStyle = '#000'; g.fillRect(-8, -8, W + 16, H + 16); g.globalAlpha = 1;
+    if (t > 3.4) continueGame();
+    return;
+  }
+  const beat = Math.floor(t * 5); if (t < 2 && beat !== scene.beat) { scene.beat = beat; sfx('laugh'); }
+  if (t > 4.3) burn(clamp((t - 4.3) / 3.2, 0, 1));
+  if (t > 7.7) leave();
 }
+/* экран сгорает снизу вверх, и под ним проступает главная страница */
+function burn(p) {
+  if (!dlg.classList.contains('burning')) { dlg.classList.add('burning'); ui.x.hidden = true; window.scrollTo({ top: 0, behavior: 'instant' }); sfx('nuke'); }
+  const base = H + 4 - p * (H + ground.h + 24);
+  for (let x = 0; x < W; x++) {
+    const e = Math.round(base + Math.sin(x * .11 + p * 9) * 5 + Math.sin(x * .37) * 3 + hash(x + Math.floor(p * 40)) * 5);
+    g.clearRect(x, e, 1, H - e + 40);
+    g.fillStyle = '#0b0405'; g.fillRect(x, e - 7, 1, 5);
+    g.fillStyle = '#7a1c0c'; g.fillRect(x, e - 3, 1, 2);
+    g.fillStyle = hash(x * 3 + Math.floor(p * 60)) > .5 ? '#ffd36a' : '#ff6a1a'; g.fillRect(x, e - 1, 1, 2);
+    g.drawImage(ground.c, x % ground.w, 0, 1, ground.h, x, e - ground.h + 1, 1, ground.h);
+    if (Math.random() < .012) part({ k: 'spark', x, y: e - 4, vx: (Math.random() - .5) * 16, vy: -20 - Math.random() * 40, life: .5 + Math.random() * .8 });
+  }
+}
+function answer(v) {
+  if (state !== 'throne' || scene.answer || !scene.yn || !scene.yn.ready) return;
+  scene.answer = v; scene.at = stateT; ui.yes.hidden = ui.no.hidden = true;
+  if (v === 'no') speak(CFG.noSpeech);                           // голос должен стартовать прямо в обработчике нажатия
+  else try { speechSynthesis.cancel(); } catch (e) {}
+}
+function leave() { close(); window.scrollTo({ top: 0, behavior: 'instant' }); }
+/* YES: сюда позже подключим следующую анимацию. Пока просто выход на главную. */
+function continueGame() { leave(); }
 
 function loop(now) {
   if (!dlg.open) return;
@@ -1142,12 +1202,7 @@ document.addEventListener('visibilitychange', () => {
 
 ui.x.onclick = close;
 ui.skip.onclick = () => { if (state === 'intro') { stateT = T_FIRE; ui.skip.hidden = true; } };
-ui.copy.onclick = () => {
-  const done = () => { scene.said = true; scene.saidAt = stateT; scene.talkUntil = stateT + 7; speak(); };
-  const fallback = () => { const a = document.createElement('textarea'); a.value = CFG.code; a.style.position = 'fixed'; a.style.opacity = '0'; dlg.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); if (!ok) scene.copyFail = true; };   // копирование запрещено — просим переписать код вручную
-  try { navigator.clipboard.writeText(CFG.code).catch(fallback); } catch (e) { fallback(); }
-  done();                                   // голос должен стартовать прямо в обработчике клика
-};
-ui.home.onclick = () => { close(); document.getElementById('contact').scrollIntoView(); };
+ui.yes.onclick = () => answer('yes');
+ui.no.onclick = () => answer('no');
 opener.onclick = open;
 })();
