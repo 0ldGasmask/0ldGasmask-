@@ -5,7 +5,7 @@
 
 /* ============ НАСТРОЙКИ ============ */
 const CFG = {
-  music: 'zalyshky-liudstva.mp3',
+  music: 'zalyshky-liudstva.mp3', title: 'ZALYSHKY LIUDSTVA',
   duration: 237.7,            // длина трека в секундах (при замене трека впишите новую)
   tries: 3,                   // попыток до блокировки
   lockSec: 10,                // секунд ожидания после трёх попыток
@@ -106,7 +106,7 @@ const dlg = document.getElementById('prah');
 const opener = document.querySelector('h1 button');
 const cv = dlg.querySelector('canvas'), g = cv.getContext('2d');
 const $ = s => dlg.querySelector(s);
-const ui = { x: $('.x'), skip: $('.skip'), l: $('.l'), r: $('.r'), fire: $('.fire'), yes: $('.yes'), no: $('.no') };
+const ui = { x: $('.x'), skip: $('.skip'), l: $('.l'), r: $('.r'), fire: $('.fire'), yes: $('.yes'), no: $('.no'), snd: $('.snd') };
 
 /* ============ ПИКСЕЛЬНЫЕ ПРИМИТИВЫ ============ */
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
@@ -203,8 +203,99 @@ function sky(cols, moon, moonCol, moonShade) {
   return c;
 }
 
+/* ============ РАЗРУШЕНИЯ: на каждом новом этапе ракета сносит один дом ============ */
+let blocks = [], nearNow;
+const dmg = { gone: new Set(), strike: null, falls: [] };
+
+/* то, что остаётся от панельки: огрызки стен, торчащие плиты, арматура и гора обломков */
+function ruinSprite(b, i) {
+  const o = 9, c = mk(b.w + o * 2, H), x = c.getContext('2d'), Q = Pen(x);
+  // панельки ломаются по швам: уступы шириной в плиту, высотой в целые этажи
+  const seg = [];
+  for (let px = 0, k = 0; px < b.w; k++) {
+    const w = Math.min(b.w - px, 7 + (hash(i * 7 + k) * 7 | 0)), edge = k === 0 || px + w >= b.w;
+    const fl = edge ? 4 + (hash(i * 13 + k) * 4 | 0) : 2 + (hash(i * 13 + k) * 3 | 0);
+    seg.push({ x: o + px, w, y: Math.round(BASE - Math.min(b.h * .72, 8 + fl * 9)) }); px += w;
+  }
+  x.save(); x.beginPath();
+  for (const q of seg) x.rect(q.x, q.y, q.w, BASE - q.y);
+  x.clip(); x.drawImage(nearBurnt, b.x - o, 0, c.width, H, 0, 0, c.width, H);
+  x.fillStyle = 'rgba(165,135,150,.34)'; x.fillRect(0, 0, c.width, BASE); x.restore();   // пепел: чуть светлее фона
+  seg.forEach((q, k) => {
+    for (let px = q.x; px < q.x + q.w; px += 2) { const d = hash(px * 3 + i) * 3 | 0; x.clearRect(px, q.y, 2, d); Q.R(px, q.y + d, 2, 1, '#d8793f'); }   // рваный край в отсветах пожара
+    Q.R(q.x, q.y + 4, 1, BASE - q.y - 4, '#6b4a50');
+    if (hash(i * 5 + k) > .4) { const l = 4 + hash(k + i) * 7, px = q.x + 1 + hash(k * 3 + i) * (q.w - 2); Q.line(px, q.y + 2, px + (hash(k * 9) - .5) * 4, q.y - l, '#0d0809'); Q.line(px + (hash(k * 9) - .5) * 4, q.y - l, px + (hash(k * 11) - .5) * 10, q.y - l - 1, '#0d0809'); }   // арматура
+    if (hash(i * 11 + k) > .5) { const y = q.y + 7 + (hash(k) * 6 | 0), t = (hash(i + k * 9) - .5) * 6; Q.poly([[q.x - 4, y + t], [q.x + q.w * .7, y], [q.x + q.w * .7, y + 3], [q.x - 4, y + t + 3]], '#6e5a60'); }   // повисшая плита
+  });
+  x.globalCompositeOperation = 'destination-out';                          // пробоины, сквозь них видно пожар
+  for (let n = 0; n < 3; n++) { const hx = o + 5 + hash(i * 31 + n) * (b.w - 10), hy = BASE - 16 - hash(i * 17 + n) * 14, r = 2.5 + hash(i + n * 5) * 3; Q.poly([[hx - r, hy], [hx - r * .3, hy - r], [hx + r, hy - r * .4], [hx + r * .5, hy + r], [hx - r * .6, hy + r * .7]], '#000'); }
+  x.globalCompositeOperation = 'source-over';
+  const cols = ['#3a3036', '#564a52', '#2a2228', '#75626a', '#8a5a44'];
+  for (let n = 0; n < b.w * 1.1; n++) {                                      // гора обломков
+    const px = o - 7 + hash(i * 101 + n) * (b.w + 14), hill = Math.max(0, 1 - Math.pow((px - o - b.w / 2) / (b.w / 2 + 8), 2));
+    const py = BASE - hash(i * 103 + n) * hill * 14, w = 2 + hash(n + i) * 5;
+    Q.poly([[px - w / 2, py + 2], [px - w * .3, py - 2 - hash(n) * 2], [px + w / 2, py - 1], [px + w * .4, py + 2]], cols[n % 5]);
+  }
+  Q.R(o - 6, BASE - 1, b.w + 12, 1, '#120d10');
+  return c;
+}
+/* собрать ближний ряд с учётом того, что уже разрушено */
+function paintDamage() {
+  const x = nearNow.getContext('2d');
+  x.clearRect(0, 0, W, H); x.drawImage(nearBurnt, 0, 0);
+  for (const i of dmg.gone) { const b = blocks[i]; if (!b) continue; x.clearRect(b.x - 1, 0, b.w + 2, BASE); }
+  for (const i of dmg.gone) { const b = blocks[i]; if (b) x.drawImage(b.ruin, b.x - 9, 0); }
+}
+function buildRuins() {
+  blocks.forEach((b, i) => { b.ruin = ruinSprite(b, i); });
+  nearNow = mk(W, H); paintDamage();
+}
+function resetDamage() { dmg.gone.clear(); dmg.strike = null; dmg.falls = []; if (nearNow) paintDamage(); }
+
+/* новый этап: ракета летит в дом (stage 1 — слева, stage 2 — справа) */
+function launchStrike(stage) {
+  const want = W * (stage === 1 ? .28 : .72);
+  const i = blocks.map((b, k) => k).filter(k => !dmg.gone.has(k) && blocks[k].x + blocks[k].w / 2 > 8 && blocks[k].x + blocks[k].w / 2 < W - 8)
+    .sort((p, q) => Math.abs(blocks[p].x + blocks[p].w / 2 - want) - Math.abs(blocks[q].x + blocks[q].w / 2 - want))[0];
+  if (i === undefined) return;
+  const b = blocks[i];
+  dmg.strike = { i, t: 0, acc: 0, x0: stage === 1 ? W + 18 : -18, y0: H * .08, x1: b.x + b.w / 2, y1: b.top + b.h * .22 };
+  sfx('fire');
+}
+function drawStrike(dt) {
+  const m = dmg.strike; if (!m) return;
+  m.t += dt;
+  const u = clamp(m.t / 1.1, 0, 1), e = u * u * .6 + u * .4, x = lerp(m.x0, m.x1, e), y = lerp(m.y0, m.y1, e);
+  const a = Math.atan2(m.y1 - m.y0, m.x1 - m.x0), ca = Math.cos(a), sa = Math.sin(a), at = (d, n) => [x + ca * d - sa * n, y + sa * d + ca * n];
+  m.acc += dt; while (m.acc > .03) { m.acc -= .03; const [sx, sy] = at(-14, 0); part({ k: 'smoke', x: sx, y: sy, vy: -3, vx: (Math.random() - .5) * 5, life: .9, r: 0 }); part({ k: 'spark', x: sx, y: sy, vx: -ca * 30 + (Math.random() - .5) * 20, vy: -sa * 30 + (Math.random() - .5) * 20, life: .3 }); }
+  const Q = Pen(g), fl = 1 + Math.random() * .5;
+  Q.poly([at(-11, -3), at(-11 - 11 * fl, 0), at(-11, 3)], '#ff6a1a'); Q.poly([at(-11, -2), at(-11 - 6 * fl, 0), at(-11, 2)], '#ffe28a');
+  Q.poly([at(-11, -7), at(-5, -3), at(-5, 3), at(-11, 7)], '#2b2f22');                                  // оперение
+  Q.poly([at(-11, -4), at(7, -4), at(7, 4), at(-11, 4)], '#0b090d'); Q.poly([at(-10, -3), at(7, -3), at(7, 3), at(-10, 3)], '#8d93a0'); Q.line(...at(-10, -2), ...at(6, -2), '#e6e9f0');
+  Q.poly([at(7, -4), at(13, -2), at(16, 0), at(13, 2), at(7, 4)], '#c4180f'); Q.poly([at(1, -3), at(3, -3), at(3, 3), at(1, 3)], '#e8b820');
+  if (u < 1) return;
+  dmg.strike = null; shake = 8;
+  boom(m.x1, m.y1, 34, 13); boom(m.x1 - 8, m.y1 + 14, 16, 9); boom(m.x1 + 9, m.y1 + 24, 16, 9);
+  sfx('boom'); sfx('crash');
+  dmg.falls.push({ i: m.i, t: 0 });
+}
+/* обрушение: дом проседает и уходит в собственные обломки */
+function drawFalls(dt) {
+  for (let n = dmg.falls.length - 1; n >= 0; n--) {
+    const f = dmg.falls[n], b = blocks[f.i], was = f.t; f.t += dt;
+    if (!b) { dmg.falls.splice(n, 1); continue; }
+    if (was <= 0 || !dmg.gone.has(f.i)) { dmg.gone.add(f.i); paintDamage(); boom(b.x + b.w / 2, b.top + b.h * .4, 8, 7); }
+    const k = f.t / 1.1;
+    if (k >= 1) { dmg.falls.splice(n, 1); continue; }
+    g.save(); g.beginPath(); g.rect(b.x - 2, 0, b.w + 4, BASE - 2); g.clip();
+    g.drawImage(nearBurnt, b.x - 1, 0, b.w + 2, BASE, b.x - 1 + Math.round(Math.sin(f.t * 60) * 1.5), Math.round(k * k * (b.h + 14)), b.w + 2, BASE);
+    g.restore();
+    if (Math.random() < dt * 22) part({ k: 'smoke', x: b.x + Math.random() * b.w, y: BASE - 6 - Math.random() * 10, vx: (Math.random() - .5) * 22, vy: -10 - Math.random() * 10, life: 1.4, r: 2 });
+  }
+}
+
 function buildCity() {
-  farL = mk(W, H); nearOk = mk(W, H); nearBurnt = mk(W, H); windows = []; roofs = [];
+  farL = mk(W, H); nearOk = mk(W, H); nearBurnt = mk(W, H); windows = []; roofs = []; blocks = [];
   const f = farL.getContext('2d');
   // дальний ряд: силуэты панелек, труба ТЭЦ и телевышка
   let x = -6, i = 0;
@@ -257,7 +348,7 @@ function buildCity() {
             if (hash(id + 6) > .25) { Q.R(wx - 1, wy + 3, 8, 4, bc); Q.R(wx - 1, wy + 3, 8, 1, lite); Q.R(wx + 2, wy + 4, 1, 3, side); }
             else { Q.R(wx - 1, wy + 3, 8, 1, lite); for (let q = 0; q < 8; q += 2) Q.R(wx - 1 + q, wy + 4, 1, 3, lite); }
           }
-          if (!burnt) windows.push({ x: wx + 1, y: wy, lit: r > .66, tv: r > .93, r: hash(id + 2), h: balcony ? 3 : 4 });
+          if (!burnt) windows.push({ b: i, x: wx + 1, y: wy, lit: r > .66, tv: r > .93, r: hash(id + 2), h: balcony ? 3 : 4 });
           else if (hash(id + 8) > .82) { for (let q = 0; q < 5; q++) Q.R(wx + q, wy - 3 - hash(id + q) * 3, 1, 4, '#0b0709'); }
         }
       }
@@ -274,9 +365,10 @@ function buildCity() {
         }
       }
     }
-    roofs.push({ x: x + w / 2, y: top, w, r: hash(i + 77) });
+    roofs.push({ x: x + w / 2, y: top, w, r: hash(i + 77) }); blocks.push({ x, w, h, top });
     x += w + 2 + (hash(i + 31) * (W > 300 ? 18 : 10) | 0); i++;
   }
+  buildRuins();
 }
 
 function carSprite(col, dark, kind) {
@@ -434,25 +526,33 @@ function drawCity(t, chaos, dt, quiet) {
     DISC.ell(x, c.y, s * 2.4, s * .38, col); DISC.ell(x - s, c.y - s * .25, s, s * .42, col); DISC.ell(x + s * .7, c.y - s * .3, s * 1.2, s * .5, col);
     gg.globalAlpha = .25; DISC.ell(x, c.y + s * .3, s * 2, s * .14, chaos > .5 ? '#c2451a' : '#6a5a86'); gg.globalAlpha = 1;
   }
+  const hell = chaos > .5;
   gg.drawImage(farL, 0, 0);
   if (chaos > 0) {                                    // зарево за домами
     gg.globalAlpha = chaos * .8; gg.drawImage(ground.c, 0, 0, W, ground.h, 0, BASE - ground.h * 2.1, W, ground.h * 2.1);
     for (let i = 0; i < W / 55; i++) if (Math.random() < dt * 5) part({ k: 'smoke', x: hash(i + 8) * W, y: BASE - 40 - hash(i) * 40, vy: -14 - Math.random() * 8, vx: 5, life: 4 + Math.random() * 2, r: 2 });
     gg.globalAlpha = 1;
   }
-  gg.drawImage(chaos > .5 ? nearBurnt : nearOk, 0, 0);
+  gg.drawImage(hell ? nearNow : nearOk, 0, 0);
+  if (hell) drawFalls(dt);
   if (chaos <= .5) {
     for (const w of windows) {
       if (w.tv) { gg.fillStyle = Math.sin(t * 9 + w.r * 40) + Math.sin(t * 5.3 + w.r * 9) > .3 ? '#b8d8ff' : '#5d7cae'; gg.fillRect(w.x, w.y + 1, 4, w.h - 1); }
       else if (w.r > .985 && Math.sin(t * .7 + w.r * 900) > 0) { gg.fillStyle = w.lit ? '#14121f' : '#e9a64a'; gg.fillRect(w.x, w.y, 4, w.h); }
     }
   } else {
-    for (const w of windows) if (w.r > .7) {
+    for (const w of windows) if (w.r > .7 && !dmg.gone.has(w.b)) {
       const f = hash(Math.floor(t * 9) + w.r * 991);
       gg.fillStyle = f > .66 ? '#ffc23a' : f > .33 ? '#ef6a12' : '#a3200c'; gg.fillRect(w.x, w.y, 4, w.h);
       if (w.r > .9) { const fl = flames[2]; gg.drawImage(fl.c, w.x - 6, w.y - 17); }
     }
-    for (const r of roofs) {
+    for (let n = 0; n < roofs.length; n++) {
+      const r = roofs[n];
+      if (dmg.gone.has(n)) {                          // догорающие обломки
+        gg.drawImage(flames[1].c, r.x - r.w * .4, BASE - 27); gg.drawImage(flames[2].c, r.x + r.w * .12, BASE - 24);
+        if (Math.random() < dt * .5) part({ k: 'smoke', x: r.x, y: BASE - 22, vy: -15, vx: 7, life: 3, r: 1 });
+        continue;
+      }
       const fl = flames[r.r > .5 ? 0 : 1], s = r.w > 40 ? 1.3 : 1;
       gg.drawImage(fl.c, r.x - fl.w * s / 2 + (r.r - .5) * r.w * .5, r.y - fl.h * s + 6, fl.w * s, fl.h * s);
       gg.drawImage(flames[1].c, r.x - r.w * .45, r.y - 20);
@@ -860,7 +960,15 @@ function drawSealed(t, left) {
 }
 
 /* ============ ЗВУК ============ */
-let audio = null, audioBad = false, actx = null, noiseBuf = null;
+let audio = null, audioBad = false, actx = null, noiseBuf = null, master = null;
+let muted = false; try { muted = localStorage.getItem('prah_mute') === '1'; } catch (e) {}
+/* звук выключен — молчат музыка, взрывы и голос черепа; игра идёт по своим часам и не замечает */
+function applyMute() {
+  if (audio && audioWanted) audio.muted = muted;
+  if (master) master.gain.value = muted ? 0 : 1;
+  if (muted && window.speechSynthesis) speechSynthesis.cancel();
+  if (ui.snd) { ui.snd.classList.toggle('off', muted); ui.snd.setAttribute('aria-pressed', String(muted)); ui.snd.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off'); }
+}
 function initAudio() {
   if (!audio) {
     audio = new Audio(); audio.preload = 'auto';
@@ -870,28 +978,29 @@ function initAudio() {
   audioWanted = false;
   audio.muted = true;                       // «разблокировка» звука по клику (iOS)
   const p = audio.play();
-  if (p) p.then(() => { if (!audioWanted) { audio.pause(); audio.currentTime = 0; } audio.muted = false; }).catch(() => { audio.muted = false; });
+  if (p) p.then(() => { if (!audioWanted) { audio.pause(); audio.currentTime = 0; } audio.muted = muted; }).catch(() => { audio.muted = muted; });
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     actx.resume();
+    if (!master) { master = actx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(actx.destination); }
     if (!noiseBuf) { noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate); const d = noiseBuf.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { last = (last + (Math.random() * 2 - 1) * .25) * .96; d[i] = last * 2 + (Math.random() * 2 - 1) * .3; } }
   } catch (e) { actx = null; }
 }
 let audioWanted = false;
-function startMusic() { audioWanted = true; if (!audio || audioBad) return; try { audio.currentTime = 0; } catch (e) {} audio.muted = false; const p = audio.play(); if (p) p.catch(() => {}); }
+function startMusic() { audioWanted = true; if (!audio || audioBad) return; try { audio.currentTime = 0; } catch (e) {} audio.muted = muted; const p = audio.play(); if (p) p.catch(() => {}); }
 function stopMusic() { audioWanted = false; if (audio) audio.pause(); }
 function sfx(kind) {
   if (!actx) return;
-  const P = { fire: [1800, 600, .22, .12, 'bandpass'], boom: [900, 60, .6, .35, 'lowpass'], hit: [2500, 1200, .1, .15, 'bandpass'], nuke: [600, 30, 4.5, 1, 'lowpass'], laugh: [700, 450, .11, .35, 'bandpass'] }[kind];
+  const P = { fire: [1800, 600, .22, .12, 'bandpass'], boom: [900, 60, .6, .35, 'lowpass'], hit: [2500, 1200, .1, .15, 'bandpass'], nuke: [600, 30, 4.5, 1, 'lowpass'], crash: [500, 45, 1.6, .6, 'lowpass'], laugh: [700, 450, .11, .35, 'bandpass'] }[kind];
   const now = actx.currentTime, src = actx.createBufferSource(), f = actx.createBiquadFilter(), v = actx.createGain();
   src.buffer = noiseBuf; src.loop = true; f.type = P[4]; f.Q.value = kind === 'laugh' ? 6 : 1;
   f.frequency.setValueAtTime(P[0], now); f.frequency.exponentialRampToValueAtTime(P[1], now + P[2]);
   v.gain.setValueAtTime(P[3], now); v.gain.exponentialRampToValueAtTime(.001, now + P[2]);
-  src.connect(f); f.connect(v); v.connect(actx.destination); src.start(now, Math.random()); src.stop(now + P[2]);
+  src.connect(f); f.connect(v); v.connect(master); src.start(now, Math.random()); src.stop(now + P[2]);
 }
 function speak(line) {
   try {
-    const s = window.speechSynthesis; if (!s) return false;
+    const s = window.speechSynthesis; if (!s || muted) return false;
     s.cancel();
     const u = new SpeechSynthesisUtterance(line);
     u.lang = 'en-US'; u.pitch = .1; u.rate = .82; u.volume = 1;
@@ -922,13 +1031,14 @@ function setState(s) {
   showPads();
   ui.yes.hidden = ui.no.hidden = true;
   if (s !== 'intro') ui.skip.hidden = true;
+  if (ui.snd) ui.snd.hidden = !(s === 'intro' || s === 'game' || s === 'nuke' || s === 'throne');
 }
 
 function open() {
   if (dlg.open) return;
   if (!artImg.src) artImg.src = 'gravehouse.webp';
   try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}   // айфон разрешает голос только после касания
-  dlg.showModal(); safe = null; document.documentElement.style.overflow = 'hidden'; game = null; parts = []; shake = 0; paused = false; scene = {};
+  dlg.showModal(); safe = null; document.documentElement.style.overflow = 'hidden'; game = null; parts = []; shake = 0; paused = false; scene = {}; resetDamage();
   skyCalm = null; resize();
   if (lockLeft() > 0) setState('locked');
   else {
@@ -950,7 +1060,7 @@ function startGame() {
   useTry();
   const d = audio ? audio.duration : 0;
   game = newGame(field, d > CFG.duration * .9 && d < CFG.duration * 1.1 ? d : CFG.duration);
-  parts = parts.filter(p => p.k !== 'spark'); banner = { t: 0, s: 'STAGE I' };
+  parts = parts.filter(p => p.k !== 'spark'); banner = { t: 0, s: 'STAGE I' }; resetDamage();
   setState('game'); startMusic(); musicStall = 0; lastCT = 0; played = 0; seekWait = 0;
   try { localStorage.setItem('prah_seen', '1'); } catch (e) {}
 }
@@ -1037,10 +1147,11 @@ function frameGame(dt) {
     if (e.e === 'fire') { kickL = 1; sfx('fire'); part({ k: 'smoke', x: G.x + 2, y: GY - 9, vy: 6, vx: 7, life: .8, r: 0 }); }
     if (e.e === 'boom') { boom(e.x, e.y, e.big ? 30 : 18, e.big ? 10 : 7); sfx('boom'); shake = Math.max(shake, e.big ? 4 : 2); }
     if (e.e === 'hit') { boom(e.x, e.y + 6, 6, 4); sfx('hit'); }
-    if (e.e === 'stage') { banner = { t: 0, s: ['STAGE I', 'STAGE II', 'STAGE III'][e.stage] }; shake = 4; }
+    if (e.e === 'stage') { banner = { t: 0, s: ['STAGE I', 'STAGE II', 'STAGE III'][e.stage] }; shake = 4; if (e.stage) launchStrike(e.stage); }
   }
   drawCity(stateT + T_FIRE, 1, dt);
   g.globalAlpha = (W > H ? .48 : .36) * clamp(stateT - .6, 0, 1); g.fillStyle = '#07030a'; g.fillRect(-8, -8, W + 16, GY - 2); g.globalAlpha = 1;   // приглушаем фон, чтобы бомбы читались
+  drawStrike(dt);
   drawBombs(G);
   const u = clamp(stateT / 1.3, 0, 1);
   if (u < 1) { const k = lerp(heroK(), HERO_GAME, u); drawHero(lerp(W / 2, G.x - 16 * HERO_GAME, u), lerp(Math.min(H - 4, GY + 14), GY + 9, u), k, { t: stateT, hell: true, walk: stateT * 1.2, hand: [-20, -50] }); }
@@ -1053,21 +1164,29 @@ function frameGame(dt) {
 }
 const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function drawHud(G, dt) {
-  const left = Math.max(0, Math.ceil(G.D - G.t)), top = 6 + Math.ceil((safe ? safe.t : 0) / SC);
+  const left = Math.max(0, Math.ceil(G.D - G.t)), st = safe ? safe.t : 0;
+  const name = Math.max(2, Math.round((st + 26) / SC - 3.5)), top = name + 11;       // название — на одной линии с кнопками
   const bw = Math.min(W - 80 / SC - 12, 120), bx = (W - bw) >> 1;
+  if (!audioBad) {
+    const col = muted ? '#6f6872' : '#d9c9a8', nx = Math.round((W - textW(CFG.title, 1) - 9) / 2);
+    g.fillStyle = '#000'; g.fillRect(nx + 1, name + 6, 3, 2); g.fillRect(nx + 4, name + 1, 1, 6);
+    g.fillStyle = col; g.fillRect(nx, name + 5, 3, 2); g.fillRect(nx + 2, name, 1, 6); g.fillRect(nx + 3, name + 1, 2, 1); g.fillRect(nx + 4, name + 2, 1, 2);   // нотка
+    text(g, CFG.title, nx + 9, name, col, 1, 'left');
+  }
   text(g, mmss(left), W / 2, top, '#f4ead0', 2, 'center');
   g.fillStyle = '#000'; g.fillRect(bx - 1, top + 18, bw + 2, 6);
   g.fillStyle = '#2a1418'; g.fillRect(bx, top + 19, bw, 4);
   g.fillStyle = ['#8bd13f', '#ffb020', '#e8261a'][G.stage]; g.fillRect(bx, top + 19, Math.round(bw * clamp(G.t / G.D, 0, 1)), 4);
   g.fillStyle = '#f4ead0'; g.fillRect(bx + Math.round(bw / 3), top + 17, 1, 8); g.fillRect(bx + Math.round(bw * 2 / 3), top + 17, 1, 8);
+  const by = Math.max(Math.round(H * .24), top + 30);
   banner.t += dt;
   if (banner.t < 2.6 && (banner.t > .5 || Math.sin(banner.t * 30) > 0)) {
-    text(g, banner.s, W / 2, H * .24, '#ff3b22', 3, 'center', '#300');
-    if (banner.s === 'STAGE I') text(g, 'DO NOT LET THEM FALL', W / 2, H * .24 + 28, '#f4ead0', 1, 'center');
+    text(g, banner.s, W / 2, by, '#ff3b22', 3, 'center', '#300');
+    if (banner.s === 'STAGE I') text(g, 'DO NOT LET THEM FALL', W / 2, by + 28, '#f4ead0', 1, 'center');
   }
   if (!touchUI && G.t < 8) {                                    // подсказка управления для ПК
-    text(g, 'A / D - MOVE', W / 2, H * .24 + 42, '#f4ead0', 1, 'center');
-    text(g, 'LEFT CLICK - FIRE', W / 2, H * .24 + 52, '#f4ead0', 1, 'center');
+    text(g, 'A / D - MOVE', W / 2, by + 42, '#f4ead0', 1, 'center');
+    text(g, 'LEFT CLICK - FIRE', W / 2, by + 52, '#f4ead0', 1, 'center');
   }
   if (field.x0 > 4) { g.globalAlpha = .25; g.fillStyle = '#ff3b22'; for (let y = 0; y < GY; y += 8) { g.fillRect(field.x0, y, 1, 4); g.fillRect(field.x0 + field.w - 1, y, 1, 4); } g.globalAlpha = 1; }
 }
@@ -1119,7 +1238,7 @@ function frameThrone(dt) {
 }
 /* экран сгорает снизу вверх, и под ним проступает главная страница */
 function burn(p) {
-  if (!dlg.classList.contains('burning')) { dlg.classList.add('burning'); ui.x.hidden = true; window.scrollTo({ top: 0, behavior: 'instant' }); sfx('nuke'); }
+  if (!dlg.classList.contains('burning')) { dlg.classList.add('burning'); ui.x.hidden = true; window.scrollTo({ top: 0, behavior: 'instant' }); if (ui.snd) ui.snd.hidden = true; sfx('nuke'); }
   const base = H + 4 - p * (H + ground.h + 24);
   for (let x = 0; x < W; x++) {
     const e = Math.round(base + Math.sin(x * .11 + p * 9) * 5 + Math.sin(x * .37) * 3 + hash(x + Math.floor(p * 40)) * 5);
@@ -1201,6 +1320,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 ui.x.onclick = close;
+if (ui.snd) ui.snd.onclick = () => { muted = !muted; try { localStorage.setItem('prah_mute', muted ? '1' : '0'); } catch (e) {} applyMute(); };
+applyMute();
 ui.skip.onclick = () => { if (state === 'intro') { stateT = T_FIRE; ui.skip.hidden = true; } };
 ui.yes.onclick = () => answer('yes');
 ui.no.onclick = () => answer('no');

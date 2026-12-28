@@ -40,7 +40,11 @@ h1 button:active{transform:scale(.96);background:rgba(111,220,42,.28)}
 #prah [hidden]{display:none!important}
 #prah{--pad:min(80px,22vmin);--fire:min(88px,25vmin)}
 #prah .x{top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);width:36px;height:36px;border:2px solid #fff5;background:#0008;font-size:18px}
-#prah .skip{top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 8px);height:36px;padding:0 12px;border:2px solid #fff5;background:#0008;font-size:13px}
+#prah .snd{top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 8px);width:36px;height:36px;padding:0;display:grid;place-items:center;border:2px solid #fff5;background:#0008}
+#prah .snd svg{width:22px;height:22px;fill:currentColor;shape-rendering:crispEdges}
+#prah .snd .mute,#prah .snd.off .waves{display:none}
+#prah .snd.off{color:#8d8690}#prah .snd.off .mute{display:inline;fill:#ff3b22}
+#prah .skip{top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 52px);height:36px;padding:0 12px;border:2px solid #fff5;background:#0008;font-size:13px}
 #prah .pad{bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:var(--pad);height:var(--pad);padding:0;border:3px solid #fff9;border-radius:16px;background:#14101c99;font-size:34px;opacity:.55}
 #prah .l{left:calc(env(safe-area-inset-left,0px) + 14px)}#prah .r{left:calc(env(safe-area-inset-left,0px) + var(--pad) + 40px)}
 #prah .fire{right:calc(env(safe-area-inset-right,0px) + 16px);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);width:var(--fire);height:var(--fire);padding:0;border-radius:50%;border:5px solid #2b0505;background:radial-gradient(circle at 36% 30%,#ff8a70,#e0180c 45%,#7a0500);box-shadow:0 0 0 3px #ffcf2e,0 6px 0 3px #0008;font-size:19px;letter-spacing:2px;text-shadow:0 2px 0 #300;opacity:.6}
@@ -79,6 +83,7 @@ h1 button:active{transform:scale(.96);background:rgba(111,220,42,.28)}
 <dialog id="prah" aria-label="Prah to all">
 <canvas></canvas>
 <button type="button" class="x" aria-label="Close">✕</button>
+<button type="button" class="snd" aria-label="Turn sound off" aria-pressed="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 6h3v4H1zM4 5h1v6H4zM5 4h1v8H5zM6 3h1v10H6zM7 2h1v12H7z"/><path class="waves" d="M9 6h1v4H9zM11 4h1v1h-1zM12 5h1v6h-1zM11 11h1v1h-1z"/><path class="mute" d="M9 5h2v1H9zM10 6h2v1h-2zM11 7h2v2h-2zM12 9h2v1h-2zM13 10h2v1h-2zM13 5h2v1h-2zM12 6h2v1h-2zM10 9h2v1h-2zM9 10h2v1H9z"/></svg></button>
 <button type="button" class="skip" hidden>SKIP ▸▸</button>
 <button type="button" class="pad l" aria-label="Move left" hidden>◀</button>
 <button type="button" class="pad r" aria-label="Move right" hidden>▶</button>
@@ -121,5 +126,5 @@ function zap(t){
 }
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(zap);
 </script>
-<script src="game.js?v=7"></script>
+<script src="game.js?v=9"></script>
 </body></html>
