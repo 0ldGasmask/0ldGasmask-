@@ -268,7 +268,7 @@ const STR = {
     noSpeech: 'Ha, ha, ha, ha, ha! Everything comes to an end.', yes: 'YES', no: 'NO',
     pause: 'PAUSE', resume: 'CONTINUE', volume: 'VOLUME', menu: 'MAIN MENU', back: 'BACK TO THE CHOICE', goOn: 'CONTINUE', refuse: 'REFUSE', loop: n => 'LOOP ' + n, noWay: 'THERE IS NO WAY OUT', pauseHint: 'PAUSE - BREAK THE LOOP',
     credits: {
-      who: [['SCRIPT AND IDEA', 'AFANASKIN VADYM'], ['ART', '0LD.GASMASK']],
+      who: [['SCRIPT AND IDEA', 'AFANASKIN VADYM'], ['ART', '0LD.GASMASK'], ['CUTSCENE ANIMATION', 'АНДРІЙ ЧУЧВАГА']],
       music: ['MUSIC', 'MERZOTNA POTVORA - ZALYSHKY LIUDSTVA', 'SQUAT APART - ENEMIES OF STATE'], voice: ['VOICE', 'RHVOICE (VOLODYMYR)'],
       ai: ['THE GAME WAS MADE WITH THE HELP OF AI', 'CLAUDE SONNET 5.6 (ANTHROPIC)'],
       last: 'YOU CANNOT STOP A WAR AT THE PUSH OF A BUTTON. HOW GOOD THAT THIS IS ONLY A GAME.' },
@@ -285,7 +285,7 @@ const STR = {
     noSpeech: 'Ха, ха, ха, ха, ха! Усьому настає кінець.', yes: 'ТАК', no: 'НІ',
     pause: 'ПАУЗА', resume: 'ПРОДОВЖИТИ', volume: 'ГУЧНІСТЬ', menu: 'ГОЛОВНЕ МЕНЮ', back: 'ДО ВИБОРУ', goOn: 'ПРОДОВЖИТИ', refuse: 'ВІДМОВИТИСЯ', loop: n => 'КОЛО ' + n, noWay: 'ВИХОДУ НЕМАЄ', pauseHint: 'ПАУЗА - РОЗІРВАТИ КОЛО',
     credits: {
-      who: [['СЦЕНАРІЙ ТА ІДЕЯ', 'AFANASKIN VADYM'], ['АРТ', '0LD.GASMASK']],
+      who: [['СЦЕНАРІЙ ТА ІДЕЯ', 'AFANASKIN VADYM'], ['АРТ', '0LD.GASMASK'], ['МІЖРІВНЕВА АНІМАЦІЯ', 'АНДРІЙ ЧУЧВАГА']],
       music: ['МУЗИКА', 'MERZOTNA POTVORA - ЗАЛИШКИ ЛЮДСТВА', 'SQUAT APART - ENEMIES OF STATE'], voice: ['ГОЛОС', 'RHVOICE (VOLODYMYR)'],
       ai: ['ГРУ СТВОРЕНО З ДОПОМОГОЮ ШІ', 'CLAUDE SONNET 5.6 (ANTHROPIC)'],
       last: 'ВІЙНУ НЕ ЗУПИНИТИ НАТИСКАННЯМ КНОПКИ. ЯК ДОБРЕ, ЩО ЦЕ ВСЬОГО ЛИШЕ ГРА.' },
@@ -2794,7 +2794,7 @@ function creditPages(bottom) {
   if (textW(smile[smile.length - 1].s, 1) + 16 > room) { smile[smile.length - 1].face = false; smile.push({ s: '', col: body, sc: 1, h: 13, face: true }); }
   return { cx, top, info: paginate([
     rows('PRAH TO ALL', '#ffe9b8', 2),
-    [...pair(C.who[0]), ...pair(C.who[1])],
+    C.who.flatMap(pair),
     [...rows(C.music[0], head), ...rows(C.music[1], body), ...rows(C.music[2], body)],
     pair(C.voice),
     [...rows(C.ai[0], head), ...rows(C.ai[1], body)],
