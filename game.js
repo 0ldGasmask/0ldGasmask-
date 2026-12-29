@@ -923,8 +923,16 @@ function drawHero(x, footY, k, o) {
 }
 const HERO_GAME = .36;   // рост в игре ≈ 35 пикселей сцены
 /* в игре дуло базуки стоит ровно над точкой G.x */
+const gunners = new Map();
 function drawGunner(x, footY, t, moving, kick) {
-  drawHero(x - 16 * HERO_GAME, footY, HERO_GAME, { t, hell: true, walk: moving ? t * 1.4 : null, kick, hand: [-20, -48] });
+  const k = HERO_GAME, cx = x - 16 * k, step = moving ? Math.floor(((t * 1.4 * 9) % 6.2832) / 6.2832 * 16) : -1, rec = Math.round((kick || 0) * 4);
+  const key = step + '|' + rec, hit = gunners.get(key);
+  if (!hit) {
+    drawHero(cx, footY, k, { t, hell: true, walk: step < 0 ? null : (step + .5) / 16 * 6.2832 / 9, kick: rec / 4, hand: [-20, -48] });
+    const c = mk(heroC.width, heroC.height); c.getContext('2d').drawImage(heroC, 0, 0); gunners.set(key, c); return;
+  }
+  g.globalAlpha = .45; DISC.ell(cx, footY, 24 * k, 3.5 * k, '#000'); g.globalAlpha = 1;
+  g.drawImage(hit, Math.round(cx - hit.width / 2), Math.round(footY - (hit.height - 3)));
 }
 
 /* ============ БОМБЫ И РАКЕТЫ ============ */
@@ -1091,6 +1099,7 @@ function drawSkull(cx, cy, sc, zoom, drop, t, gx = 0, gy = 0) {
     DISC.ell(X(ex), Y(ey), Math.max(1, (3 + look) * k * fl), Math.max(1, (3 + look) * k * fl), '#8bd13f'); g.fillStyle = '#f2ffd8'; g.fillRect(X(ex) - 1 | 0, Y(ey) - 1 | 0, 2, 2);
   }
 }
+let reveal = null;
 function drawFinale(st, t, dt) {
   tickFire(dt);
   drawCity(t + 40, 1, dt, true);                                   // тот же горящий город, что и в игре
@@ -1111,9 +1120,15 @@ function drawFinale(st, t, dt) {
     for (let i = 0; i < 9; i++) { const nx = lx + (hash(bolt * 17 + i) - .5) * 22, ny = ly + Y(620) / 9; Q.line(lx, ly, nx, ny, '#e8deff'); lx = nx; ly = ny; }
   }
   if (rise < 1) {                                               // картинка проявляется пиксельными блоками
-    const block = 4, need = rise * 1.35;
-    for (let by = 0; by < artSpr.height; by += block) for (let bx = 0; bx < artSpr.width; bx += block)
-      if (hash(bx * 3.1 + by * 7.7) * .55 + by / artSpr.height * .8 < need) g.drawImage(artSpr, bx, by, block, block, x + bx, y + lift + by, block, block);
+    // дорисовываем только новые блоки: готовые копятся на своём холсте
+    if (!reveal || reveal.art !== artSpr || rise < reveal.rise) {
+      const q = [];
+      for (let by = 0; by < artSpr.height; by += 4) for (let bx = 0; bx < artSpr.width; bx += 4) q.push([hash(bx * 3.1 + by * 7.7) * .55 + by / artSpr.height * .8, bx, by]);
+      q.sort((m, n) => m[0] - n[0]); reveal = { art: artSpr, q, n: 0, c: mk(artSpr.width, artSpr.height), rise: 0 };
+    }
+    const need = rise * 1.35, rc = reveal.c.getContext('2d'); reveal.rise = rise;
+    while (reveal.n < reveal.q.length && reveal.q[reveal.n][0] < need) { const [, bx, by] = reveal.q[reveal.n++]; rc.drawImage(artSpr, bx, by, 4, 4, bx, by, 4, 4); }
+    g.drawImage(reveal.c, x, y + lift);
   } else {
     g.drawImage(artSpr, x, y);
     if (Math.sin(t * 1.7) > .35) {                              // дыхание фигуры
@@ -2219,9 +2234,17 @@ function cells(D, v, size, fn) {
   }
 }
 const inCross = i => hash(i * 5.17 + 2) > .86;                       // ячейка дальнего ряда — пустая поперечная улица
+const GM = 48; let gc = null;
 function drawGround(D, t) {
+  const V = RA; let dx = 0, dy = 0;
+  if (gc && gc.V === V && gc.c.width === W + GM * 2 && gc.c.height === H + GM * 2) { dx = Math.round(-(D - gc.D) * V.Ux); dy = Math.round(-(D - gc.D) * V.Uy); }
+  else gc = { c: mk(W + GM * 2, H + GM * 2), V, D: 1e12 };
+  if (gc.D === 1e12 || Math.abs(dx) > GM - 10 || Math.abs(dy) > GM - 10) { const x = gc.c.getContext('2d'); x.setTransform(1, 0, 0, 1, GM, GM); paintGround(D, x); gc.D = D; dx = dy = 0; }
+  g.drawImage(gc.c, dx - GM, dy - GM);
+}
+function paintGround(D, g) {
   const V = RA, I = iso(g, V.ox, V.oy);
-  g.fillStyle = '#15121b'; g.fillRect(-8, -8, W + 16, H + 16);
+  g.fillStyle = '#15121b'; g.fillRect(-GM - 8, -GM - 8, W + GM * 2 + 16, H + GM * 2 + 16);
   const cut = [-1e6, roadDist(ROAD.len[0]), roadDist(ROAD.len[0] + ROAD.len[1]), 1e6];
   for (let z = 0; z < 3; z++) {
     const u0 = Math.max(-500, cut[z] - D), u1 = Math.min(900, cut[z + 1] - D); if (u1 <= u0) continue;

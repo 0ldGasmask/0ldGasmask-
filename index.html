@@ -131,7 +131,7 @@ const fit=(cv,g,w,h)=>{const r=Math.min(devicePixelRatio||1,2);cv.width=w*r;cv.h
 let start=-1e9,last=0;
 function zap(t){
   requestAnimationFrame(zap);
-  if(t-last<50)return;last=t;
+  if(document.getElementById('prah').open||t-last<50)return;last=t;
   if(t-start>3000)start=t;
   const e=t-start,w=hd.clientWidth,h=hd.clientHeight;fit(c,x,w,h);
   const f=e<450?0:Math.max(0,1-(e-450)/800);
@@ -152,5 +152,5 @@ function zap(t){
 }
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(zap);
 </script>
-<script src="game.js?v=23"></script>
+<script src="game.js?v=26"></script>
 </body></html>
